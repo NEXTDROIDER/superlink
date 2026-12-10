@@ -91,15 +91,17 @@ nav button.on i{background:var(--chip)}
 #peerBtn .meta{min-width:0}
 #peerStatus{font-size:13px;color:var(--dim);min-height:18px}
 #peerStatus.on{color:var(--light)}
-#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-gutter:stable}.load-older{align-self:center;flex:none;border:1px solid var(--line);background:var(--panel);color:var(--light);border-radius:18px;padding:8px 14px;font-size:13px}.load-older:disabled{opacity:.55}
 .day{align-self:center;background:var(--chip);color:var(--light);font-size:13px;font-weight:600;border-radius:14px;padding:4px 14px;margin:4px 0;flex:none}
 .msg{max-width:82%;padding:9px 13px 7px;border-radius:18px;background:var(--bubble);box-shadow:var(--shadow);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom-left-radius:5px;flex:none}
 .msg.mine{align-self:flex-end;color:#fff;background:var(--mine);border-radius:18px;border-bottom-right-radius:5px}
-.msg time{float:right;margin:7px 0 0 10px;font-size:11px;line-height:1.2;opacity:.6}
+.msg time{float:right;margin:7px 0 0 10px;font-size:11px;line-height:1.2;opacity:.6}.msg .read-tick{font-size:12px;font-weight:800;margin-left:3px;color:#ffffff9c}.msg .read-tick.read{color:#a9f2ff}
 .composer{display:flex;gap:8px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 .pill{flex:1;min-width:0;display:flex;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:2px 4px}
 .pill textarea{background:none;border:0;resize:none;max-height:120px;height:46px;padding:11px 6px}
-.pill .icon{height:46px}
+ .pill .icon{height:46px}
+.char-count{flex:none;align-self:flex-end;padding:0 4px 7px 0;font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
+.char-count.warn{color:var(--danger,var(--accent));font-weight:700}
 #btnSend{width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
 #emoji{display:flex;flex-wrap:wrap;justify-content:center;max-height:150px;overflow-y:auto;background:var(--panel);flex:none}
 #emoji button{background:none;padding:6px 8px;font-size:26px}
@@ -400,6 +402,50 @@ button:active{transform:scale(.95)}
   .call-screen.vid .call-actions button{width:52px;height:52px}
   .call-screen.vid .call-avatar{width:84px;height:84px;font-size:34px}
 }
+
+/* Superlink UI refresh 22: cleaner hierarchy, touch feedback and status controls */
+:root{--surface-raised:color-mix(in srgb,var(--panel) 88%,var(--accent) 12%);--focus-ring:color-mix(in srgb,var(--light) 68%,transparent)}
+button{transition:transform .16s ease,filter .16s ease,background-color .16s ease,box-shadow .16s ease}
+button:active{transform:scale(.975);filter:brightness(1.08)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--light);outline-offset:2px}
+.screen{overscroll-behavior:contain}
+header{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#home header{padding-top:calc(15px + env(safe-area-inset-top));padding-bottom:14px}
+.brand h1{letter-spacing:-.7px}
+.row{border-color:transparent;background:var(--panel);margin:0 10px 7px;width:calc(100% - 20px);padding:12px 13px;transition:background .18s,border-color .18s,transform .18s}
+.row:active{background:var(--surface-raised);transform:scale(.99)}
+.row .ava{box-shadow:0 0 0 2px var(--line)}
+.tabs{padding-top:12px;padding-bottom:12px}
+.tabs button{border:1px solid transparent;transition:background .18s,color .18s,border-color .18s}
+.tabs button.on{box-shadow:0 5px 16px var(--bglow)}
+.searchbox{border:1px solid transparent;transition:border-color .18s,background .18s}
+.searchbox:focus-within{border-color:var(--edge);background:var(--surface-raised)}
+nav{border-top:1px solid var(--line);box-shadow:0 -8px 28px #0000000b;backdrop-filter:blur(18px)}
+nav button i{transition:background .18s,transform .18s}
+nav button.on i{transform:translateY(-1px)}
+.msg{animation:msgIn .18s ease-out both}
+@keyframes msgIn{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.msg.mine{box-shadow:0 3px 12px #00000012}
+.composer{background:linear-gradient(180deg,transparent,var(--bg) 22%);padding-top:12px}
+.pill{box-shadow:0 4px 18px #0000000c}
+#btnSend{box-shadow:0 5px 16px var(--bglow)}
+.card,.post{box-shadow:0 5px 22px #0000000a}
+.sheet{border:1px solid var(--line);box-shadow:0 18px 60px #0008}
+.presence-option{justify-content:space-between;text-align:left;min-height:66px;padding:12px 16px}
+.presence-option.selected{border-color:var(--light);background:var(--tint)}
+.presence-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.presence-copy b{color:var(--text);font-size:15px}
+.presence-copy small{color:var(--dim);font-size:12px;font-weight:400}
+.presence-check{color:var(--light);font-size:20px;font-weight:800}
+#peerStatus{font-size:12px;line-height:1.3;min-height:16px}
+#peerStatus.on{color:var(--online);font-weight:650}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@media (min-width:520px){
+  .screen{border-left:1px solid var(--line);border-right:1px solid var(--line);box-shadow:0 0 50px #00000012}
+}
+
 </style>
 </head>
 <body>
@@ -524,6 +570,7 @@ button:active{transform:scale(.95)}
     <div class="pill">
       <button class="icon" id="btnEmoji" aria-label="Эмодзи" data-ic="smile"></button>
       <textarea id="text" placeholder="Сообщение" maxlength="4000" rows="1"></textarea>
+      <span id="charCount" class="char-count" aria-live="polite" hidden></span>
       <button class="icon" id="btnGift" aria-label="Подарок" data-ic="gift"></button>
       <button class="icon" id="btnClip" aria-label="Отправить фото" data-ic="clip"></button>
     </div>
@@ -615,8 +662,8 @@ const SUPABASE_KEY = "sb_publishable_mOmRrNetmCCGkgjfIJ6Zfw_NyhRqjL3";   // то
 const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 const $ = id => document.getElementById(id);
 let FIELDS = "id,username,display_name,avatar,public_id";   // frame,badge добавляются, если сервер обновлён (update 13)
-let api, me = null, peer = null, viewed = null, shown = new Set(), searchTimer, listSeq = 0;
-let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer;
+let api, me = null, peer = null, viewed = null, shown = new Set(), readByPeer = new Set(), searchTimer, listSeq = 0, historyHasMore = false, historyLoading = false;
+let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer, peerPresence = null, myPresenceStatus = "online";
 let archived = new Set(), archiveReady = false;   // чаты, убранные в архив
 
 const ICONS = {
@@ -656,7 +703,7 @@ function realApi(){
   // рамки и значки есть только на обновлённом сервере: проверяем, есть ли такие колонки (ошибка 42703 приходит до проверки прав)
   const ready = sb.from("profiles").select("frame").limit(1).then(
     r => { if(!(r.error && /does not exist/i.test(r.error.message || ""))) FIELDS += ",frame,badge"; }, () => {});
-  let channel = null, pres = null, extra = null;
+  let channel = null, pres = null, extra = null, reads = null;
   const urls = new Map();
   const ok = r => { if(r.error) throw r.error; return r.data; };
   async function profile(userId){
@@ -810,6 +857,12 @@ function realApi(){
         : sb.from("messages").select("*").or(`and(sender.eq.${me.id},recipient.eq.${chat.id}),and(sender.eq.${chat.id},recipient.eq.${me.id})`);
       return ok(await query.order("id", {ascending:false}).limit(200)).reverse();
     },
+    async historyBefore(chat, beforeId, limit=100){
+      const query = chat.group
+        ? sb.from("group_messages").select("*").eq("group_id", chat.id)
+        : sb.from("messages").select("*").or(`and(sender.eq.${me.id},recipient.eq.${chat.id}),and(sender.eq.${chat.id},recipient.eq.${me.id})`);
+      return ok(await query.lt("id", beforeId).order("id", {ascending:false}).limit(limit)).reverse();
+    },
     async send(chat, body, replyTo){ return this.insert(chat, replyTo ? {body, reply_to:replyTo} : {body}); },
     async byIds(chat, ids){
       return ok(await sb.from(chat.group ? "group_messages" : "messages").select("*").in("id", ids));
@@ -866,7 +919,7 @@ function realApi(){
     async devGrant(amt){ return ok(await sb.rpc("admin_grant", {amt})); },
     async devShop(){ return ok(await sb.rpc("admin_shop")); },
     async devPrice(it, new_price, is_active){ ok(await sb.rpc("admin_shop_set", {it, new_price, is_active})); },
-    listen(cb, resync, changed, deleted, reacted){
+    listen(cb, resync, changed, deleted, reacted, receipt){
       this.stop();
       channel = sb.channel("inbox")
         .on("postgres_changes", {event:"INSERT", schema:"public", table:"messages"}, p => cb(p.new))
@@ -880,17 +933,42 @@ function realApi(){
         ["INSERT", "UPDATE"].forEach(event =>
           extra.on("postgres_changes", {event, schema:"public", table}, p => reacted(p.new.message_id, inGroup))));
       extra.subscribe();
+      reads = sb.channel("read-receipts-" + me.id)
+        .on("postgres_changes", {event:"INSERT", schema:"public", table:"message_reads"}, p => receipt(p.new.message_id, p.new.reader))
+        .subscribe();
     },
-    presence(userId, cb){   // кто сейчас в приложении
+    async getPresence(userId){
+      return ok(await sb.from("user_presence").select("status,last_seen").eq("user_id", userId).maybeSingle());
+    },
+    async setMyPresence(status){
+      const row = ok(await sb.rpc("set_my_presence", {new_status:status}));
+      myPresenceStatus = status;
+      return row;
+    },
+    async touchMyPresence(){
+      return ok(await sb.rpc("touch_my_presence"));
+    },
+    async markChatRead(userId){
+      return ok(await sb.rpc("mark_chat_read", {p_peer:userId}));
+    },
+    async readReceipts(ids, reader){
+      if(!ids.length) return [];
+      return ok(await sb.from("message_reads").select("message_id").eq("reader", reader).in("message_id", ids));
+    },
+    presence(userId, cb){   // Realtime-присутствие: мгновенно, пока приложение открыто
       const c = sb.channel("online", {config:{presence:{key:userId}}});
       pres = c;
       c.on("presence", {event:"sync"}, () => cb(new Set(Object.keys(c.presenceState()))))
        .subscribe(status => { if(status === "SUBSCRIBED" && !document.hidden) c.track({at:Date.now()}); });
     },
-    visible(on){ if(pres) on ? pres.track({at:Date.now()}) : pres.untrack(); },
+    visible(on){
+      if(pres) on ? pres.track({at:Date.now()}) : pres.untrack();
+      if(on) this.touchMyPresence().catch(() => {});
+    },
     stop(){
       if(channel){ sb.removeChannel(channel); channel = null; }
       if(extra){ sb.removeChannel(extra); extra = null; }
+      if(reads){ sb.removeChannel(reads); reads = null; }
       if(pres){ sb.removeChannel(pres); pres = null; }
     }
   };
@@ -1252,7 +1330,7 @@ async function renderList(){
   }
   $("list").replaceChildren(...nodes);
 }
-function addMsg(m, animate){
+function addMsg(m, animate, silent){
   if(shown.has(m.id)) return;
   shown.add(m.id);
   known.set(m.id, m);
@@ -1275,7 +1353,13 @@ function addMsg(m, animate){
     d.prepend(who);
     if(!names.has(m.sender)) learnNames([m.sender]);
   }
-  d.append(el("time", "", clock(m.created_at) + (mine ? " ✓" : "")));
+  const time = el("time", "", clock(m.created_at));
+  if(mine && !m.group_id){
+    const tick = el("span", "read-tick" + (readByPeer.has(m.id) ? " read" : ""), readByPeer.has(m.id) ? "✓✓" : "✓");
+    tick.title = readByPeer.has(m.id) ? "Прочитано" : "Отправлено";
+    tick.dataset.receipt = m.id; time.append(tick);
+  }
+  d.append(time);
   if(animate === true) d.classList.add("new");
   d.dataset.id = m.id;
   holdMenu(d, m);
@@ -1283,7 +1367,10 @@ function addMsg(m, animate){
   paintReacts(m.id);
   if(m.reply_to) learnQuoted([m.reply_to]);
   $("msgs").scrollTop = $("msgs").scrollHeight;
-  if(!mine && !document.hidden) markRead(chatKey(m), m.id);
+  if(!silent && !mine && !document.hidden){
+    markRead(chatKey(m), m.id);
+    if(peer && !peer.group && api.markChatRead) api.markChatRead(peer.id).catch(() => {});
+  }
 }
 async function learnNames(ids){
   const unknown = [...new Set(ids)].filter(id => !names.has(id));
@@ -2070,25 +2157,85 @@ function nameLine(p){
   }
   return line;
 }
+function paintReadReceipt(id){
+  readByPeer.add(id);
+  const tick = document.querySelector('.msg[data-id="' + id + '"] .read-tick');
+  if(tick){ tick.textContent = "✓✓"; tick.classList.add("read"); tick.title = "Прочитано"; }
+}
 function markShown(){
-  if(peer && shown.size) markRead(peer.id, Math.max(...shown));
+  if(peer && shown.size){
+    markRead(peer.id, Math.max(...shown));
+    if(!peer.group && api && api.markChatRead) api.markChatRead(peer.id).catch(() => {});
+  }
 }
 function sendError(text){ $("sendErr").textContent = text; $("sendErr").hidden = !text; }
+function ensureOlderButton(){
+  let b = $("loadOlder");
+  if(!b){
+    b = el("button", "load-older", "Загрузить предыдущие сообщения");
+    b.id = "loadOlder";
+    b.onclick = loadOlderHistory;
+  }
+  b.hidden = !historyHasMore;
+  b.disabled = historyLoading;
+  if(b.parentNode !== $("msgs")) $("msgs").prepend(b);
+  return b;
+}
 async function loadHistory(){
   const target = peer;
   if(!target) return;
   const had = [...shown];
+  historyHasMore = false; historyLoading = false;
+  ensureOlderButton();
   try {
     const rows = await api.history(target);
-    if(target.group) await learnNames(rows.map(r => r.sender));
     if(peer === target){
-      const alive = new Set(rows.map(r => r.id)), oldest = rows.length < 200 ? 0 : rows[0].id;   // пришла вся переписка или только хвост
-      had.filter(id => id >= oldest && !alive.has(id)).forEach(dropMsg);   // удалённые, пока нас не было
+      historyHasMore = rows.length === 200;
+      ensureOlderButton();
+      if(target.group) await learnNames(rows.map(r => r.sender));
+      const alive = new Set(rows.map(r => r.id)), oldest = rows.length < 200 ? 0 : rows[0].id;
+      had.filter(id => id >= oldest && !alive.has(id)).forEach(dropMsg);
       rows.forEach(r => { known.set(r.id, r); });
       rows.forEach(r => addMsg(r));
+      if(!target.group){
+        const mineIds = rows.filter(r => r.sender === me.id).map(r => r.id);
+        try { (await api.readReceipts(mineIds, target.id)).forEach(x => paintReadReceipt(x.message_id)); } catch(e){}
+      }
       loadReacts(target, rows.map(r => r.id));
     }
   } catch(e){ sendError(errText(e)); }
+}
+async function loadOlderHistory(){
+  const target = peer;
+  if(!target || historyLoading || !historyHasMore) return;
+  const ids = [...shown].map(Number).filter(Number.isFinite);
+  if(!ids.length) return;
+  historyLoading = true; ensureOlderButton();
+  const beforeId = Math.min(...ids), box = $("msgs");
+  const oldHeight = box.scrollHeight, oldTop = box.scrollTop;
+  try {
+    const older = await api.historyBefore(target, beforeId, 100);
+    if(peer !== target) return;
+    if(target.group) await learnNames(older.map(r => r.sender));
+    if(!older.length){ historyHasMore = false; return; }
+    historyHasMore = older.length === 100;
+    const combined = [...older, ...[...shown].map(id => known.get(id)).filter(Boolean)]
+      .filter(Boolean).sort((a,b) => Number(a.id) - Number(b.id));
+    combined.forEach(r => known.set(r.id, r));
+    const keep = $("loadOlder");
+    box.replaceChildren(keep);
+    shown = new Set(); lastDay = "";
+    combined.forEach(r => addMsg(r, false, true));
+    const newHeight = box.scrollHeight;
+    box.scrollTop = oldTop + (newHeight - oldHeight);
+    ensureOlderButton();
+    if(!target.group){
+      const mineIds = older.filter(r => r.sender === me.id).map(r => r.id);
+      try { (await api.readReceipts(mineIds, target.id)).forEach(x => paintReadReceipt(x.message_id)); } catch(e){}
+    }
+    loadReacts(target, older.map(r => r.id));
+  } catch(e){ sendError(errText(e)); }
+  finally { if(peer === target){ historyLoading = false; ensureOlderButton(); } }
 }
 
 /* ---------- WebRTC-звонки Superlink (нужна миграция superlink_calls.sql и update18) ---------- */
@@ -2287,16 +2434,30 @@ function listenIncomingCalls(){
   }).subscribe();
 }
 
+function draftKey(chat){ return "sg_draft_" + me.id + "_" + (chat.group ? "g_" : "u_") + chat.id; }
+function saveDraft(chat, value){
+  if(!chat || !me) return;
+  try {
+    const key = draftKey(chat), text = String(value || "");
+    if(text) localStorage.setItem(key, text); else localStorage.removeItem(key);
+  } catch(e){}
+}
+function loadDraft(chat){
+  try { return localStorage.getItem(draftKey(chat)) || ""; } catch(e){ return ""; }
+}
 function openChat(p){
+  if(peer) saveDraft(peer, $("text").value);
   cancelVoice(); stopPlaying();
-  peer = p; shown = new Set(); lastDay = ""; names = new Map(); p.count = 0;
+  peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; historyHasMore = false; historyLoading = false; names = new Map(); p.count = 0;
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
-  $("msgs").replaceChildren(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
+  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = loadDraft(p); $("text").style.height = ""; grow(); $("emoji").hidden = true; sendError("");
+  peerPresence = null;
   renderPeer();
   show("chat");
   history.pushState({chat:true}, "");   // чтобы кнопка «Назад» на Android закрывала чат
-  loadHistory();
+  loadHistory().then(() => { if(!p.group) markShown(); });
+  if(!p.group && api.getPresence) api.getPresence(p.id).then(v => { if(peer === p){ peerPresence = v; paintStatus(); } }).catch(() => {});
   document.querySelectorAll("#chat [data-soon=Звонки],#chat [data-soon=Видеозвонки]").forEach(b => b.hidden = !!p.group);
   composerFor(p); sendButton();
   if(!p.group) loadStreaks();
@@ -2316,8 +2477,16 @@ function paintStatus(){
   if(!s || !peer) return;
   if(peer.group){ s.textContent = peer.count ? (peer.channel ? "подписчиков: " : "участников: ") + peer.count : ""; s.classList.remove("on"); return; }
   const on = !!online && online.has(peer.id);
-  s.textContent = !online ? "" : on ? "в сети" : "не в сети";
-  s.classList.toggle("on", on);
+  const last = peerPresence && peerPresence.last_seen ? new Date(peerPresence.last_seen) : null;
+  const status = peerPresence && peerPresence.status;
+  if(status === "busy"){ s.textContent = "занят"; s.classList.remove("on"); return; }
+  if(status === "away"){ s.textContent = "отошёл"; s.classList.remove("on"); return; }
+  if(on){ s.textContent = "● в сети"; s.classList.add("on"); return; }
+  if(last && !Number.isNaN(last.getTime())){
+    const mins = Math.max(0, Math.floor((Date.now() - last.getTime()) / 60000));
+    s.textContent = mins < 2 ? "был(а) недавно" : mins < 60 ? "был(а) " + mins + " мин. назад" : mins < 1440 ? "был(а) " + Math.floor(mins/60) + " ч. назад" : "был(а) " + Math.floor(mins/1440) + " дн. назад";
+  } else s.textContent = "не в сети";
+  s.classList.remove("on");
 }
 
 /* ---------- Окно поверх экрана ---------- */
@@ -3058,6 +3227,33 @@ function openProfile(p, mode){
   paintProfile(); show("profile");
   history.pushState({profile:true}, "");
 }
+function presenceSheet(){
+  const sheet = el("div", "sheet");
+  const head = el("div", "sheethead");
+  head.append(el("h3", "", "Мой статус"), el("div", "hint", "Выберите, как вас будут видеть другие."));
+  const options = [
+    ["online", "🟢 В сети", "Показывать, что вы доступны."],
+    ["away", "🌙 Отошёл", "Показывать статус отсутствия."],
+    ["busy", "⛔ Занят", "Показывать, что вы заняты."]
+  ];
+  options.forEach(([value, label, note]) => {
+    const b = el("button", "wide outline presence-option" + (myPresenceStatus === value ? " selected" : ""));
+    const copy = el("span", "presence-copy");
+    copy.append(el("b", "", label), el("small", "", note));
+    b.append(copy, el("span", "presence-check", myPresenceStatus === value ? "✓" : ""));
+    b.onclick = async () => {
+      try{
+        await api.setMyPresence(value);
+        myPresenceStatus = value;
+        toast("Статус обновлён");
+        history.back();
+      }catch(e){ toast("Не удалось обновить статус: " + errText(e)); }
+    };
+    sheet.append(b);
+  });
+  sheet.prepend(head);
+  openModal(sheet);
+}
 function menuSheet(){   // кнопка ☰: быстрые действия
   if(!$("modal").hidden) return;
   const sheet = el("div", "sheet");
@@ -3074,6 +3270,7 @@ function menuSheet(){   // кнопка ☰: быстрые действия
   };
   const go = (n, t) => () => { nav = n; tab = t; $("search").value = ""; paintTabs(); renderList().then(swapList); };
   item("bolt", "Молнии", walletSheet);
+  item("eye", "Статус: " + ({online:"В сети",away:"Отошёл",busy:"Занят"}[myPresenceStatus] || "В сети"), presenceSheet);
   sheet.lastChild.append(el("span", "cnt", "⚡ " + wallet.balance));
   item("bag", "Магазин", () => shopSheet());
   item("people", "Новая группа", newGroup);
@@ -3221,7 +3418,7 @@ function closeChat(){
 }
 async function send(){
   const body = $("text").value.trim(), target = peer;
-  if(!body || !target) return;
+  if(!body || !target || $("btnSend").disabled) return;
   $("btnSend").disabled = true; sendError("");
   const ref = replying;
   try {
@@ -3229,7 +3426,7 @@ async function send(){
     if(!target.group) loadStreaks();
     if(peer === target){
       if(ref && replying === ref) cancelReply();
-      addMsg(m, true); $("text").value = ""; $("text").style.height = ""; sendButton();
+      addMsg(m, true); $("text").value = ""; saveDraft(target, ""); grow();
     }
   } catch(e){ sendError("Не отправлено: " + errText(e)); dropStaleReply(e, ref); }
   $("btnSend").disabled = false;
@@ -3240,6 +3437,8 @@ function enter(user){
   if(!me) return show("auth");
   try { localStorage.setItem("sg_had_account", "1"); } catch(e){}
   if(!me.username) return show("nick");
+  if(api.touchMyPresence) api.touchMyPresence().catch(() => {});
+  if(api.getPresence) api.getPresence(me.id).then(v => { if(v && v.status) myPresenceStatus = v.status; }).catch(() => {});
   myAvatarButton();
   $("search").value = "";
   tab = nav = "chats"; unreadOnly = false; online = null; paintTabs();
@@ -3270,7 +3469,8 @@ function enter(user){
     },
     (id, inGroup) => {   // кто-то поставил или убрал реакцию
       if(peer && !!peer.group === inGroup && shown.has(id)) loadReacts(peer, [id]);
-    }
+    },
+    (id, reader) => { if(peer && !peer.group && reader === peer.id && known.get(id)?.sender === me.id) paintReadReceipt(id); }
   );
   api.presence(me.id, set => { online = set; paintStatus(); });
 
@@ -3484,8 +3684,21 @@ document.querySelectorAll("[data-pnav]").forEach(b => b.onclick = () => {
   if(b.dataset.pnav === "settings"){ if(profileMode !== "settings"){ profileMode = "settings"; fillMine(); paintProfile(); } return; }
   nav = b.dataset.pnav; $("search").value = ""; paintTabs(); history.back();
 });
-function grow(){ const t = $("text"); sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+function grow(){
+  const t = $("text"), count = t.value.length, counter = $("charCount");
+  sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px";
+  counter.hidden = count < 3500;
+  counter.textContent = count + "/4000";
+  counter.classList.toggle("warn", count >= 3900);
+  if(peer) saveDraft(peer, t.value);
+}
 $("text").oninput = grow;
+$("text").onkeydown = e => {
+  if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    if(!$("btnSend").disabled && $("text").value.trim()) send();
+  }
+};
 $("text").onfocus = () => { $("emoji").hidden = true; };
 $("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderList, 300); };
 $("btnBack").onclick = () => history.back();
