@@ -3415,7 +3415,7 @@ function closeChat(){
 }
 async function send(){
   const body = $("text").value.trim(), target = peer;
-  if(!body || !target) return;
+  if(!body || !target || $("btnSend").disabled) return;
   $("btnSend").disabled = true; sendError("");
   const ref = replying;
   try {
@@ -3683,6 +3683,12 @@ document.querySelectorAll("[data-pnav]").forEach(b => b.onclick = () => {
 });
 function grow(){ const t = $("text"); sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px"; if(peer) saveDraft(peer, t.value); }
 $("text").oninput = grow;
+$("text").onkeydown = e => {
+  if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    if(!$("btnSend").disabled && $("text").value.trim()) send();
+  }
+};
 $("text").onfocus = () => { $("emoji").hidden = true; };
 $("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderList, 300); };
 $("btnBack").onclick = () => history.back();
