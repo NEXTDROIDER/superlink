@@ -925,7 +925,7 @@ function realApi(){
           extra.on("postgres_changes", {event, schema:"public", table}, p => reacted(p.new.message_id, inGroup))));
       extra.subscribe();
       reads = sb.channel("read-receipts-" + me.id)
-        .on("postgres_changes", {event:"INSERT", schema:"public", table:"message_reads", filter:"reader=eq." + me.id}, p => receipt(p.new.message_id))
+        .on("postgres_changes", {event:"INSERT", schema:"public", table:"message_reads"}, p => receipt(p.new.message_id, p.new.reader))
         .subscribe();
     },
     async getPresence(userId){
@@ -3401,7 +3401,7 @@ function enter(user){
     (id, inGroup) => {   // кто-то поставил или убрал реакцию
       if(peer && !!peer.group === inGroup && shown.has(id)) loadReacts(peer, [id]);
     },
-    id => { if(peer && !peer.group) paintReadReceipt(id); }
+    (id, reader) => { if(peer && !peer.group && reader === peer.id && known.get(id)?.sender === me.id) paintReadReceipt(id); }
   );
   api.presence(me.id, set => { online = set; paintStatus(); });
 
