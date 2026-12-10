@@ -1,0 +1,12 @@
+{
+  "name": "superlink",
+  "version": "8.0.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "latest",
+    "@capacitor/camera": "latest",
+    "@capacitor/cli": "latest",
+    "@capacitor/core": "latest",
+    "@capacitor/local-notifications": "latest"
+  }
+}
