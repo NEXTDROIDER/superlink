@@ -2431,12 +2431,24 @@ function listenIncomingCalls(){
   }).subscribe();
 }
 
+function draftKey(chat){ return "sg_draft_" + me.id + "_" + (chat.group ? "g_" : "u_") + chat.id; }
+function saveDraft(chat, value){
+  if(!chat || !me) return;
+  try {
+    const key = draftKey(chat), text = String(value || "");
+    if(text) localStorage.setItem(key, text); else localStorage.removeItem(key);
+  } catch(e){}
+}
+function loadDraft(chat){
+  try { return localStorage.getItem(draftKey(chat)) || ""; } catch(e){ return ""; }
+}
 function openChat(p){
+  if(peer) saveDraft(peer, $("text").value);
   cancelVoice(); stopPlaying();
   peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; historyHasMore = false; historyLoading = false; names = new Map(); p.count = 0;
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
-  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
+  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = loadDraft(p); $("text").style.height = ""; $("emoji").hidden = true; sendError("");
   peerPresence = null;
   renderPeer();
   show("chat");
@@ -3411,7 +3423,7 @@ async function send(){
     if(!target.group) loadStreaks();
     if(peer === target){
       if(ref && replying === ref) cancelReply();
-      addMsg(m, true); $("text").value = ""; $("text").style.height = ""; sendButton();
+      addMsg(m, true); $("text").value = ""; saveDraft(target, ""); $("text").style.height = ""; sendButton();
     }
   } catch(e){ sendError("Не отправлено: " + errText(e)); dropStaleReply(e, ref); }
   $("btnSend").disabled = false;
@@ -3669,7 +3681,7 @@ document.querySelectorAll("[data-pnav]").forEach(b => b.onclick = () => {
   if(b.dataset.pnav === "settings"){ if(profileMode !== "settings"){ profileMode = "settings"; fillMine(); paintProfile(); } return; }
   nav = b.dataset.pnav; $("search").value = ""; paintTabs(); history.back();
 });
-function grow(){ const t = $("text"); sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+function grow(){ const t = $("text"); sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px"; if(peer) saveDraft(peer, t.value); }
 $("text").oninput = grow;
 $("text").onfocus = () => { $("emoji").hidden = true; };
 $("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderList, 300); };
