@@ -91,7 +91,7 @@ nav button.on i{background:var(--chip)}
 #peerBtn .meta{min-width:0}
 #peerStatus{font-size:13px;color:var(--dim);min-height:18px}
 #peerStatus.on{color:var(--light)}
-#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-gutter:stable}.load-older{align-self:center;flex:none;border:1px solid var(--line);background:var(--panel);color:var(--light);border-radius:18px;padding:8px 14px;font-size:13px}.load-older:disabled{opacity:.55}
 .day{align-self:center;background:var(--chip);color:var(--light);font-size:13px;font-weight:600;border-radius:14px;padding:4px 14px;margin:4px 0;flex:none}
 .msg{max-width:82%;padding:9px 13px 7px;border-radius:18px;background:var(--bubble);box-shadow:var(--shadow);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom-left-radius:5px;flex:none}
 .msg.mine{align-self:flex-end;color:#fff;background:var(--mine);border-radius:18px;border-bottom-right-radius:5px}
@@ -659,7 +659,7 @@ const SUPABASE_KEY = "sb_publishable_mOmRrNetmCCGkgjfIJ6Zfw_NyhRqjL3";   // то
 const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 const $ = id => document.getElementById(id);
 let FIELDS = "id,username,display_name,avatar,public_id";   // frame,badge добавляются, если сервер обновлён (update 13)
-let api, me = null, peer = null, viewed = null, shown = new Set(), readByPeer = new Set(), searchTimer, listSeq = 0;
+let api, me = null, peer = null, viewed = null, shown = new Set(), readByPeer = new Set(), searchTimer, listSeq = 0, historyHasMore = false, historyLoading = false;
 let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer, peerPresence = null, myPresenceStatus = "online";
 let archived = new Set(), archiveReady = false;   // чаты, убранные в архив
 
@@ -853,6 +853,12 @@ function realApi(){
         ? sb.from("group_messages").select("*").eq("group_id", chat.id)
         : sb.from("messages").select("*").or(`and(sender.eq.${me.id},recipient.eq.${chat.id}),and(sender.eq.${chat.id},recipient.eq.${me.id})`);
       return ok(await query.order("id", {ascending:false}).limit(200)).reverse();
+    },
+    async historyBefore(chat, beforeId, limit=100){
+      const query = chat.group
+        ? sb.from("group_messages").select("*").eq("group_id", chat.id)
+        : sb.from("messages").select("*").or(`and(sender.eq.${me.id},recipient.eq.${chat.id}),and(sender.eq.${chat.id},recipient.eq.${me.id})`);
+      return ok(await query.lt("id", beforeId).order("id", {ascending:false}).limit(limit)).reverse();
     },
     async send(chat, body, replyTo){ return this.insert(chat, replyTo ? {body, reply_to:replyTo} : {body}); },
     async byIds(chat, ids){
@@ -1321,7 +1327,7 @@ async function renderList(){
   }
   $("list").replaceChildren(...nodes);
 }
-function addMsg(m, animate){
+function addMsg(m, animate, silent){
   if(shown.has(m.id)) return;
   shown.add(m.id);
   known.set(m.id, m);
@@ -1358,7 +1364,7 @@ function addMsg(m, animate){
   paintReacts(m.id);
   if(m.reply_to) learnQuoted([m.reply_to]);
   $("msgs").scrollTop = $("msgs").scrollHeight;
-  if(!mine && !document.hidden){
+  if(!silent && !mine && !document.hidden){
     markRead(chatKey(m), m.id);
     if(peer && !peer.group && api.markChatRead) api.markChatRead(peer.id).catch(() => {});
   }
@@ -2160,16 +2166,32 @@ function markShown(){
   }
 }
 function sendError(text){ $("sendErr").textContent = text; $("sendErr").hidden = !text; }
+function ensureOlderButton(){
+  let b = $("loadOlder");
+  if(!b){
+    b = el("button", "load-older", "Загрузить предыдущие сообщения");
+    b.id = "loadOlder";
+    b.onclick = loadOlderHistory;
+  }
+  b.hidden = !historyHasMore;
+  b.disabled = historyLoading;
+  if(b.parentNode !== $("msgs")) $("msgs").prepend(b);
+  return b;
+}
 async function loadHistory(){
   const target = peer;
   if(!target) return;
   const had = [...shown];
+  historyHasMore = false; historyLoading = false;
+  ensureOlderButton();
   try {
     const rows = await api.history(target);
-    if(target.group) await learnNames(rows.map(r => r.sender));
     if(peer === target){
-      const alive = new Set(rows.map(r => r.id)), oldest = rows.length < 200 ? 0 : rows[0].id;   // пришла вся переписка или только хвост
-      had.filter(id => id >= oldest && !alive.has(id)).forEach(dropMsg);   // удалённые, пока нас не было
+      historyHasMore = rows.length === 200;
+      ensureOlderButton();
+      if(target.group) await learnNames(rows.map(r => r.sender));
+      const alive = new Set(rows.map(r => r.id)), oldest = rows.length < 200 ? 0 : rows[0].id;
+      had.filter(id => id >= oldest && !alive.has(id)).forEach(dropMsg);
       rows.forEach(r => { known.set(r.id, r); });
       rows.forEach(r => addMsg(r));
       if(!target.group){
@@ -2179,6 +2201,38 @@ async function loadHistory(){
       loadReacts(target, rows.map(r => r.id));
     }
   } catch(e){ sendError(errText(e)); }
+}
+async function loadOlderHistory(){
+  const target = peer;
+  if(!target || historyLoading || !historyHasMore) return;
+  const ids = [...shown].map(Number).filter(Number.isFinite);
+  if(!ids.length) return;
+  historyLoading = true; ensureOlderButton();
+  const beforeId = Math.min(...ids), box = $("msgs");
+  const oldHeight = box.scrollHeight, oldTop = box.scrollTop;
+  try {
+    const older = await api.historyBefore(target, beforeId, 100);
+    if(peer !== target) return;
+    if(target.group) await learnNames(older.map(r => r.sender));
+    if(!older.length){ historyHasMore = false; return; }
+    historyHasMore = older.length === 100;
+    const combined = [...older, ...[...shown].map(id => known.get(id)).filter(Boolean)]
+      .filter(Boolean).sort((a,b) => Number(a.id) - Number(b.id));
+    combined.forEach(r => known.set(r.id, r));
+    const keep = $("loadOlder");
+    box.replaceChildren(keep);
+    shown = new Set(); lastDay = "";
+    combined.forEach(r => addMsg(r, false, true));
+    const newHeight = box.scrollHeight;
+    box.scrollTop = oldTop + (newHeight - oldHeight);
+    ensureOlderButton();
+    if(!target.group){
+      const mineIds = older.filter(r => r.sender === me.id).map(r => r.id);
+      try { (await api.readReceipts(mineIds, target.id)).forEach(x => paintReadReceipt(x.message_id)); } catch(e){}
+    }
+    loadReacts(target, older.map(r => r.id));
+  } catch(e){ sendError(errText(e)); }
+  finally { if(peer === target){ historyLoading = false; ensureOlderButton(); } }
 }
 
 /* ---------- WebRTC-звонки Superlink (нужна миграция superlink_calls.sql и update18) ---------- */
@@ -2379,10 +2433,10 @@ function listenIncomingCalls(){
 
 function openChat(p){
   cancelVoice(); stopPlaying();
-  peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; names = new Map(); p.count = 0;
+  peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; historyHasMore = false; historyLoading = false; names = new Map(); p.count = 0;
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
-  $("msgs").replaceChildren(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
+  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
   peerPresence = null;
   renderPeer();
   show("chat");
