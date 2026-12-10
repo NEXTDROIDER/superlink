@@ -660,7 +660,7 @@ const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/
 const $ = id => document.getElementById(id);
 let FIELDS = "id,username,display_name,avatar,public_id";   // frame,badge добавляются, если сервер обновлён (update 13)
 let api, me = null, peer = null, viewed = null, shown = new Set(), searchTimer, listSeq = 0;
-let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer;
+let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer, peerPresence = null, myPresenceStatus = "online";
 let archived = new Set(), archiveReady = false;   // чаты, убранные в архив
 
 const ICONS = {
@@ -925,13 +925,30 @@ function realApi(){
           extra.on("postgres_changes", {event, schema:"public", table}, p => reacted(p.new.message_id, inGroup))));
       extra.subscribe();
     },
-    presence(userId, cb){   // кто сейчас в приложении
+    async getPresence(userId){
+      return ok(await sb.from("user_presence").select("status,last_seen").eq("user_id", userId).maybeSingle());
+    },
+    async setMyPresence(status){
+      const row = ok(await sb.rpc("set_my_presence", {new_status:status}));
+      myPresenceStatus = status;
+      return row;
+    },
+    async touchMyPresence(){
+      return ok(await sb.rpc("touch_my_presence"));
+    },
+    async markChatRead(userId){
+      return ok(await sb.rpc("mark_chat_read", {p_peer:userId}));
+    },
+    presence(userId, cb){   // Realtime-присутствие: мгновенно, пока приложение открыто
       const c = sb.channel("online", {config:{presence:{key:userId}}});
       pres = c;
       c.on("presence", {event:"sync"}, () => cb(new Set(Object.keys(c.presenceState()))))
        .subscribe(status => { if(status === "SUBSCRIBED" && !document.hidden) c.track({at:Date.now()}); });
     },
-    visible(on){ if(pres) on ? pres.track({at:Date.now()}) : pres.untrack(); },
+    visible(on){
+      if(pres) on ? pres.track({at:Date.now()}) : pres.untrack();
+      if(on) this.touchMyPresence().catch(() => {});
+    },
     stop(){
       if(channel){ sb.removeChannel(channel); channel = null; }
       if(extra){ sb.removeChannel(extra); extra = null; }
@@ -2115,7 +2132,10 @@ function nameLine(p){
   return line;
 }
 function markShown(){
-  if(peer && shown.size) markRead(peer.id, Math.max(...shown));
+  if(peer && shown.size){
+    markRead(peer.id, Math.max(...shown));
+    if(!peer.group && api && api.markChatRead) api.markChatRead(peer.id).catch(() => {});
+  }
 }
 function sendError(text){ $("sendErr").textContent = text; $("sendErr").hidden = !text; }
 async function loadHistory(){
@@ -2337,10 +2357,12 @@ function openChat(p){
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
   $("msgs").replaceChildren(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
+  peerPresence = null;
   renderPeer();
   show("chat");
   history.pushState({chat:true}, "");   // чтобы кнопка «Назад» на Android закрывала чат
-  loadHistory();
+  loadHistory().then(() => { if(!p.group) markShown(); });
+  if(!p.group && api.getPresence) api.getPresence(p.id).then(v => { if(peer === p){ peerPresence = v; paintStatus(); } }).catch(() => {});
   document.querySelectorAll("#chat [data-soon=Звонки],#chat [data-soon=Видеозвонки]").forEach(b => b.hidden = !!p.group);
   composerFor(p); sendButton();
   if(!p.group) loadStreaks();
@@ -2360,8 +2382,16 @@ function paintStatus(){
   if(!s || !peer) return;
   if(peer.group){ s.textContent = peer.count ? (peer.channel ? "подписчиков: " : "участников: ") + peer.count : ""; s.classList.remove("on"); return; }
   const on = !!online && online.has(peer.id);
-  s.textContent = !online ? "" : on ? "в сети" : "не в сети";
-  s.classList.toggle("on", on);
+  if(on){ s.textContent = "● в сети"; s.classList.add("on"); return; }
+  const last = peerPresence && peerPresence.last_seen ? new Date(peerPresence.last_seen) : null;
+  const status = peerPresence && peerPresence.status;
+  if(status === "busy") s.textContent = "не беспокоить";
+  else if(status === "away") s.textContent = "отошёл";
+  else if(last && !Number.isNaN(last.getTime())){
+    const mins = Math.max(0, Math.floor((Date.now() - last.getTime()) / 60000));
+    s.textContent = mins < 2 ? "был(а) недавно" : mins < 60 ? "был(а) " + mins + " мин. назад" : mins < 1440 ? "был(а) " + Math.floor(mins/60) + " ч. назад" : "был(а) " + Math.floor(mins/1440) + " дн. назад";
+  } else s.textContent = "не в сети";
+  s.classList.remove("on");
 }
 
 /* ---------- Окно поверх экрана ---------- */
@@ -3102,6 +3132,33 @@ function openProfile(p, mode){
   paintProfile(); show("profile");
   history.pushState({profile:true}, "");
 }
+function presenceSheet(){
+  const sheet = el("div", "sheet");
+  const head = el("div", "sheethead");
+  head.append(el("h3", "", "Мой статус"), el("div", "hint", "Выберите, как вас будут видеть другие."));
+  const options = [
+    ["online", "🟢 В сети", "Показывать, что вы доступны."],
+    ["away", "🌙 Отошёл", "Показывать статус отсутствия."],
+    ["busy", "⛔ Не беспокоить", "Показывать, что вы заняты."]
+  ];
+  options.forEach(([value, label, note]) => {
+    const b = el("button", "wide outline presence-option" + (myPresenceStatus === value ? " selected" : ""));
+    const copy = el("span", "presence-copy");
+    copy.append(el("b", "", label), el("small", "", note));
+    b.append(copy, el("span", "presence-check", myPresenceStatus === value ? "✓" : ""));
+    b.onclick = async () => {
+      try{
+        await api.setMyPresence(value);
+        myPresenceStatus = value;
+        toast("Статус обновлён");
+        history.back();
+      }catch(e){ toast("Не удалось обновить статус: " + errText(e)); }
+    };
+    sheet.append(b);
+  });
+  sheet.prepend(head);
+  openModal(sheet);
+}
 function menuSheet(){   // кнопка ☰: быстрые действия
   if(!$("modal").hidden) return;
   const sheet = el("div", "sheet");
@@ -3118,6 +3175,7 @@ function menuSheet(){   // кнопка ☰: быстрые действия
   };
   const go = (n, t) => () => { nav = n; tab = t; $("search").value = ""; paintTabs(); renderList().then(swapList); };
   item("bolt", "Молнии", walletSheet);
+  item("eye", "Статус: " + ({online:"В сети",away:"Отошёл",busy:"Не беспокоить"}[myPresenceStatus] || "В сети"), presenceSheet);
   sheet.lastChild.append(el("span", "cnt", "⚡ " + wallet.balance));
   item("bag", "Магазин", () => shopSheet());
   item("people", "Новая группа", newGroup);
