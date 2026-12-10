@@ -407,7 +407,7 @@ button:active{transform:scale(.95)}
 :root{--surface-raised:color-mix(in srgb,var(--panel) 88%,var(--accent) 12%);--focus-ring:color-mix(in srgb,var(--light) 68%,transparent)}
 button{transition:transform .16s ease,filter .16s ease,background-color .16s ease,box-shadow .16s ease}
 button:active{transform:scale(.975);filter:brightness(1.08)}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--light);outline-offset:2px}
+button:focus-visible{outline:none;box-shadow:none}input:focus-visible,textarea:focus-visible{outline:2px solid var(--light);outline-offset:2px}
 .screen{overscroll-behavior:contain}
 header{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 #home header{padding-top:calc(15px + env(safe-area-inset-top));padding-bottom:14px}
