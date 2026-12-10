@@ -95,7 +95,7 @@ nav button.on i{background:var(--chip)}
 .day{align-self:center;background:var(--chip);color:var(--light);font-size:13px;font-weight:600;border-radius:14px;padding:4px 14px;margin:4px 0;flex:none}
 .msg{max-width:82%;padding:9px 13px 7px;border-radius:18px;background:var(--bubble);box-shadow:var(--shadow);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom-left-radius:5px;flex:none}
 .msg.mine{align-self:flex-end;color:#fff;background:var(--mine);border-radius:18px;border-bottom-right-radius:5px}
-.msg time{float:right;margin:7px 0 0 10px;font-size:11px;line-height:1.2;opacity:.6}
+.msg time{float:right;margin:7px 0 0 10px;font-size:11px;line-height:1.2;opacity:.6}.msg .read-tick{font-size:12px;font-weight:800;margin-left:3px;color:#ffffff9c}.msg .read-tick.read{color:#a9f2ff}
 .composer{display:flex;gap:8px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 .pill{flex:1;min-width:0;display:flex;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:2px 4px}
 .pill textarea{background:none;border:0;resize:none;max-height:120px;height:46px;padding:11px 6px}
@@ -659,7 +659,7 @@ const SUPABASE_KEY = "sb_publishable_mOmRrNetmCCGkgjfIJ6Zfw_NyhRqjL3";   // то
 const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 const $ = id => document.getElementById(id);
 let FIELDS = "id,username,display_name,avatar,public_id";   // frame,badge добавляются, если сервер обновлён (update 13)
-let api, me = null, peer = null, viewed = null, shown = new Set(), searchTimer, listSeq = 0;
+let api, me = null, peer = null, viewed = null, shown = new Set(), readByPeer = new Set(), searchTimer, listSeq = 0;
 let tab = "chats", nav = "chats", unreadOnly = false, online = null, lastDay = "", toastTimer, peerPresence = null, myPresenceStatus = "online";
 let archived = new Set(), archiveReady = false;   // чаты, убранные в архив
 
@@ -700,7 +700,7 @@ function realApi(){
   // рамки и значки есть только на обновлённом сервере: проверяем, есть ли такие колонки (ошибка 42703 приходит до проверки прав)
   const ready = sb.from("profiles").select("frame").limit(1).then(
     r => { if(!(r.error && /does not exist/i.test(r.error.message || ""))) FIELDS += ",frame,badge"; }, () => {});
-  let channel = null, pres = null, extra = null;
+  let channel = null, pres = null, extra = null, reads = null;
   const urls = new Map();
   const ok = r => { if(r.error) throw r.error; return r.data; };
   async function profile(userId){
@@ -910,7 +910,7 @@ function realApi(){
     async devGrant(amt){ return ok(await sb.rpc("admin_grant", {amt})); },
     async devShop(){ return ok(await sb.rpc("admin_shop")); },
     async devPrice(it, new_price, is_active){ ok(await sb.rpc("admin_shop_set", {it, new_price, is_active})); },
-    listen(cb, resync, changed, deleted, reacted){
+    listen(cb, resync, changed, deleted, reacted, receipt){
       this.stop();
       channel = sb.channel("inbox")
         .on("postgres_changes", {event:"INSERT", schema:"public", table:"messages"}, p => cb(p.new))
@@ -924,6 +924,9 @@ function realApi(){
         ["INSERT", "UPDATE"].forEach(event =>
           extra.on("postgres_changes", {event, schema:"public", table}, p => reacted(p.new.message_id, inGroup))));
       extra.subscribe();
+      reads = sb.channel("read-receipts-" + me.id)
+        .on("postgres_changes", {event:"INSERT", schema:"public", table:"message_reads", filter:"reader=eq." + me.id}, p => receipt(p.new.message_id))
+        .subscribe();
     },
     async getPresence(userId){
       return ok(await sb.from("user_presence").select("status,last_seen").eq("user_id", userId).maybeSingle());
@@ -939,6 +942,10 @@ function realApi(){
     async markChatRead(userId){
       return ok(await sb.rpc("mark_chat_read", {p_peer:userId}));
     },
+    async readReceipts(ids, reader){
+      if(!ids.length) return [];
+      return ok(await sb.from("message_reads").select("message_id").eq("reader", reader).in("message_id", ids));
+    },
     presence(userId, cb){   // Realtime-присутствие: мгновенно, пока приложение открыто
       const c = sb.channel("online", {config:{presence:{key:userId}}});
       pres = c;
@@ -952,6 +959,7 @@ function realApi(){
     stop(){
       if(channel){ sb.removeChannel(channel); channel = null; }
       if(extra){ sb.removeChannel(extra); extra = null; }
+      if(reads){ sb.removeChannel(reads); reads = null; }
       if(pres){ sb.removeChannel(pres); pres = null; }
     }
   };
@@ -1336,7 +1344,13 @@ function addMsg(m, animate){
     d.prepend(who);
     if(!names.has(m.sender)) learnNames([m.sender]);
   }
-  d.append(el("time", "", clock(m.created_at) + (mine ? " ✓" : "")));
+  const time = el("time", "", clock(m.created_at));
+  if(mine && !m.group_id){
+    const tick = el("span", "read-tick" + (readByPeer.has(m.id) ? " read" : ""), readByPeer.has(m.id) ? "✓✓" : "✓");
+    tick.title = readByPeer.has(m.id) ? "Прочитано" : "Отправлено";
+    tick.dataset.receipt = m.id; time.append(tick);
+  }
+  d.append(time);
   if(animate === true) d.classList.add("new");
   d.dataset.id = m.id;
   holdMenu(d, m);
@@ -1344,7 +1358,10 @@ function addMsg(m, animate){
   paintReacts(m.id);
   if(m.reply_to) learnQuoted([m.reply_to]);
   $("msgs").scrollTop = $("msgs").scrollHeight;
-  if(!mine && !document.hidden) markRead(chatKey(m), m.id);
+  if(!mine && !document.hidden){
+    markRead(chatKey(m), m.id);
+    if(peer && !peer.group && api.markChatRead) api.markChatRead(peer.id).catch(() => {});
+  }
 }
 async function learnNames(ids){
   const unknown = [...new Set(ids)].filter(id => !names.has(id));
@@ -2131,6 +2148,11 @@ function nameLine(p){
   }
   return line;
 }
+function paintReadReceipt(id){
+  readByPeer.add(id);
+  const tick = document.querySelector('.msg[data-id="' + id + '"] .read-tick');
+  if(tick){ tick.textContent = "✓✓"; tick.classList.add("read"); tick.title = "Прочитано"; }
+}
 function markShown(){
   if(peer && shown.size){
     markRead(peer.id, Math.max(...shown));
@@ -2150,6 +2172,10 @@ async function loadHistory(){
       had.filter(id => id >= oldest && !alive.has(id)).forEach(dropMsg);   // удалённые, пока нас не было
       rows.forEach(r => { known.set(r.id, r); });
       rows.forEach(r => addMsg(r));
+      if(!target.group){
+        const mineIds = rows.filter(r => r.sender === me.id).map(r => r.id);
+        try { (await api.readReceipts(mineIds, target.id)).forEach(x => paintReadReceipt(x.message_id)); } catch(e){}
+      }
       loadReacts(target, rows.map(r => r.id));
     }
   } catch(e){ sendError(errText(e)); }
@@ -2353,7 +2379,7 @@ function listenIncomingCalls(){
 
 function openChat(p){
   cancelVoice(); stopPlaying();
-  peer = p; shown = new Set(); lastDay = ""; names = new Map(); p.count = 0;
+  peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; names = new Map(); p.count = 0;
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
   $("msgs").replaceChildren(); $("text").value = ""; $("text").style.height = ""; $("emoji").hidden = true; sendError("");
@@ -3374,7 +3400,8 @@ function enter(user){
     },
     (id, inGroup) => {   // кто-то поставил или убрал реакцию
       if(peer && !!peer.group === inGroup && shown.has(id)) loadReacts(peer, [id]);
-    }
+    },
+    id => { if(peer && !peer.group) paintReadReceipt(id); }
   );
   api.presence(me.id, set => { online = set; paintStatus(); });
 
