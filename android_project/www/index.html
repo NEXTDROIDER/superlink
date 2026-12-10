@@ -2382,12 +2382,12 @@ function paintStatus(){
   if(!s || !peer) return;
   if(peer.group){ s.textContent = peer.count ? (peer.channel ? "подписчиков: " : "участников: ") + peer.count : ""; s.classList.remove("on"); return; }
   const on = !!online && online.has(peer.id);
-  if(on){ s.textContent = "● в сети"; s.classList.add("on"); return; }
   const last = peerPresence && peerPresence.last_seen ? new Date(peerPresence.last_seen) : null;
   const status = peerPresence && peerPresence.status;
-  if(status === "busy") s.textContent = "не беспокоить";
-  else if(status === "away") s.textContent = "отошёл";
-  else if(last && !Number.isNaN(last.getTime())){
+  if(status === "busy"){ s.textContent = "занят"; s.classList.remove("on"); return; }
+  if(status === "away"){ s.textContent = "отошёл"; s.classList.remove("on"); return; }
+  if(on){ s.textContent = "● в сети"; s.classList.add("on"); return; }
+  if(last && !Number.isNaN(last.getTime())){
     const mins = Math.max(0, Math.floor((Date.now() - last.getTime()) / 60000));
     s.textContent = mins < 2 ? "был(а) недавно" : mins < 60 ? "был(а) " + mins + " мин. назад" : mins < 1440 ? "был(а) " + Math.floor(mins/60) + " ч. назад" : "был(а) " + Math.floor(mins/1440) + " дн. назад";
   } else s.textContent = "не в сети";
@@ -3139,7 +3139,7 @@ function presenceSheet(){
   const options = [
     ["online", "🟢 В сети", "Показывать, что вы доступны."],
     ["away", "🌙 Отошёл", "Показывать статус отсутствия."],
-    ["busy", "⛔ Не беспокоить", "Показывать, что вы заняты."]
+    ["busy", "⛔ Занят", "Показывать, что вы заняты."]
   ];
   options.forEach(([value, label, note]) => {
     const b = el("button", "wide outline presence-option" + (myPresenceStatus === value ? " selected" : ""));
@@ -3175,7 +3175,7 @@ function menuSheet(){   // кнопка ☰: быстрые действия
   };
   const go = (n, t) => () => { nav = n; tab = t; $("search").value = ""; paintTabs(); renderList().then(swapList); };
   item("bolt", "Молнии", walletSheet);
-  item("eye", "Статус: " + ({online:"В сети",away:"Отошёл",busy:"Не беспокоить"}[myPresenceStatus] || "В сети"), presenceSheet);
+  item("eye", "Статус: " + ({online:"В сети",away:"Отошёл",busy:"Занят"}[myPresenceStatus] || "В сети"), presenceSheet);
   sheet.lastChild.append(el("span", "cnt", "⚡ " + wallet.balance));
   item("bag", "Магазин", () => shopSheet());
   item("people", "Новая группа", newGroup);
