@@ -99,7 +99,9 @@ nav button.on i{background:var(--chip)}
 .composer{display:flex;gap:8px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 .pill{flex:1;min-width:0;display:flex;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:2px 4px}
 .pill textarea{background:none;border:0;resize:none;max-height:120px;height:46px;padding:11px 6px}
-.pill .icon{height:46px}
+ .pill .icon{height:46px}
+.char-count{flex:none;align-self:flex-end;padding:0 4px 7px 0;font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
+.char-count.warn{color:var(--danger,var(--accent));font-weight:700}
 #btnSend{width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
 #emoji{display:flex;flex-wrap:wrap;justify-content:center;max-height:150px;overflow-y:auto;background:var(--panel);flex:none}
 #emoji button{background:none;padding:6px 8px;font-size:26px}
@@ -568,6 +570,7 @@ nav button.on i{transform:translateY(-1px)}
     <div class="pill">
       <button class="icon" id="btnEmoji" aria-label="Эмодзи" data-ic="smile"></button>
       <textarea id="text" placeholder="Сообщение" maxlength="4000" rows="1"></textarea>
+      <span id="charCount" class="char-count" aria-live="polite" hidden></span>
       <button class="icon" id="btnGift" aria-label="Подарок" data-ic="gift"></button>
       <button class="icon" id="btnClip" aria-label="Отправить фото" data-ic="clip"></button>
     </div>
@@ -2448,7 +2451,7 @@ function openChat(p){
   peer = p; shown = new Set(); readByPeer = new Set(); lastDay = ""; historyHasMore = false; historyLoading = false; names = new Map(); p.count = 0;
   known = new Map(); gone = new Set(); reacts = new Map(); reactLatest = new Map(); cancelReply();
   $("banner").hidden = true;
-  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = loadDraft(p); $("text").style.height = ""; $("emoji").hidden = true; sendError("");
+  $("msgs").replaceChildren(); ensureOlderButton(); $("text").value = loadDraft(p); $("text").style.height = ""; grow(); $("emoji").hidden = true; sendError("");
   peerPresence = null;
   renderPeer();
   show("chat");
@@ -3423,7 +3426,7 @@ async function send(){
     if(!target.group) loadStreaks();
     if(peer === target){
       if(ref && replying === ref) cancelReply();
-      addMsg(m, true); $("text").value = ""; saveDraft(target, ""); $("text").style.height = ""; sendButton();
+      addMsg(m, true); $("text").value = ""; saveDraft(target, ""); grow();
     }
   } catch(e){ sendError("Не отправлено: " + errText(e)); dropStaleReply(e, ref); }
   $("btnSend").disabled = false;
@@ -3681,7 +3684,14 @@ document.querySelectorAll("[data-pnav]").forEach(b => b.onclick = () => {
   if(b.dataset.pnav === "settings"){ if(profileMode !== "settings"){ profileMode = "settings"; fillMine(); paintProfile(); } return; }
   nav = b.dataset.pnav; $("search").value = ""; paintTabs(); history.back();
 });
-function grow(){ const t = $("text"); sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px"; if(peer) saveDraft(peer, t.value); }
+function grow(){
+  const t = $("text"), count = t.value.length, counter = $("charCount");
+  sendButton(); t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 120) + "px";
+  counter.hidden = count < 3500;
+  counter.textContent = count + "/4000";
+  counter.classList.toggle("warn", count >= 3900);
+  if(peer) saveDraft(peer, t.value);
+}
 $("text").oninput = grow;
 $("text").onkeydown = e => {
   if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){
