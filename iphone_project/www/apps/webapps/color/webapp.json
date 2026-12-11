@@ -1,0 +1,11 @@
+{
+  "id": "color",
+  "name": "Цветовой тест",
+  "version": "1.0.0",
+  "type": "game",
+  "category": "Казуальная",
+  "description": "Выбери цвет, соответствующий заданию.",
+  "entry": "base.html",
+  "icon": "icon.ico",
+  "author": "SuPerLink × CocoStore"
+}

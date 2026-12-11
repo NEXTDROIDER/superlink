@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "name": "SuPerLink MiniGames",
+  "apps": [
+    {
+      "id": "snake",
+      "path": "webapps/snake/webapp.json",
+      "entry": "webapps/snake/base.html"
+    },
+    {
+      "id": "2048",
+      "path": "webapps/2048/webapp.json",
+      "entry": "webapps/2048/base.html"
+    },
+    {
+      "id": "memory",
+      "path": "webapps/memory/webapp.json",
+      "entry": "webapps/memory/base.html"
+    },
+    {
+      "id": "pong",
+      "path": "webapps/pong/webapp.json",
+      "entry": "webapps/pong/base.html"
+    },
+    {
+      "id": "breakout",
+      "path": "webapps/breakout/webapp.json",
+      "entry": "webapps/breakout/base.html"
+    },
+    {
+      "id": "mines",
+      "path": "webapps/mines/webapp.json",
+      "entry": "webapps/mines/base.html"
+    },
+    {
+      "id": "tictactoe",
+      "path": "webapps/tictactoe/webapp.json",
+      "entry": "webapps/tictactoe/base.html"
+    },
+    {
+      "id": "reaction",
+      "path": "webapps/reaction/webapp.json",
+      "entry": "webapps/reaction/base.html"
+    },
+    {
+      "id": "clicker",
+      "path": "webapps/clicker/webapp.json",
+      "entry": "webapps/clicker/base.html"
+    },
+    {
+      "id": "whack",
+      "path": "webapps/whack/webapp.json",
+      "entry": "webapps/whack/base.html"
+    },
+    {
+      "id": "flappy",
+      "path": "webapps/flappy/webapp.json",
+      "entry": "webapps/flappy/base.html"
+    },
+    {
+      "id": "2048mini",
+      "path": "webapps/2048mini/webapp.json",
+      "entry": "webapps/2048mini/base.html"
+    },
+    {
+      "id": "aim",
+      "path": "webapps/aim/webapp.json",
+      "entry": "webapps/aim/base.html"
+    },
+    {
+      "id": "typing",
+      "path": "webapps/typing/webapp.json",
+      "entry": "webapps/typing/base.html"
+    },
+    {
+      "id": "color",
+      "path": "webapps/color/webapp.json",
+      "entry": "webapps/color/base.html"
+    },
+    {
+      "id": "zaceper",
+      "path": "webapps/zaceper/webapp.json",
+      "entry": "webapps/zaceper/base.html"
+    }
+  ]
+}

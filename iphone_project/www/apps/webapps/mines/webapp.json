@@ -1,0 +1,11 @@
+{
+  "id": "mines",
+  "name": "Сапёр",
+  "version": "1.0.0",
+  "type": "game",
+  "category": "Головоломка",
+  "description": "Открывай клетки и избегай мин.",
+  "entry": "base.html",
+  "icon": "icon.ico",
+  "author": "SuPerLink × CocoStore"
+}

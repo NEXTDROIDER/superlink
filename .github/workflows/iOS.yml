@@ -1,0 +1,164 @@
+
+name: Build and Sign IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'iphone_project/**'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+
+    defaults:
+      run:
+        working-directory: iphone_project
+
+    steps:
+      - name: Checkout app repo
+        uses: actions/checkout@v4
+
+      - name: Checkout seal-installer signing tools
+        uses: actions/checkout@v4
+        with:
+          repository: NEXTDROIDER/Seal-Installer
+          path: seal-signer
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install app dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Prepare web assets
+        run: |
+          if [ ! -d www ]; then
+            mkdir -p www
+            cp ../Superlink.html www/index.html
+          fi
+
+      - name: Add iOS platform
+        run: |
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+
+      - name: Add privacy usage strings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera is used for video calls and photos'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Microphone is used for calls'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Photo access is used to send images'" "$PLIST" || true
+
+      - name: Build without code signing
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then
+            TARGET="-workspace App.xcworkspace"
+          else
+            TARGET="-project App.xcodeproj"
+          fi
+
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr Superlink-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Superlink-unsigned-IPA
+          path: iphone_project/Superlink-unsigned.ipa
+
+      - name: Fetch certificate
+        id: fetch_cert
+        run: |
+          mkdir -p seal-signer/certs
+
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          function output(key, value) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+          }
+
+          async function download(url, dest) {
+            const res = await fetch(url, {
+              headers: { 'User-Agent': 'Mozilla/5.0' }
+            });
+            if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+            fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+          }
+
+          (async () => {
+            try {
+              const base = 'https://sideloading.net';
+              const res = await fetch(
+                `${base}/api/certificates/list/signed`,
+                { headers: { Accept: 'application/json' } }
+              );
+
+              if (!res.ok) {
+                output('has_cert', 'false');
+                return;
+              }
+
+              const list = await res.json();
+              if (!Array.isArray(list) || !list.length || !list[0].id) {
+                output('has_cert', 'false');
+                return;
+              }
+
+              const id = list[0].id;
+              const dir = 'seal-signer/certs';
+
+              await download(`${base}/api/certificates/download/${id}/cert.p12`, path.join(dir, 'cert.p12'));
+              await download(`${base}/api/certificates/download/${id}/cert.mobileprovision`, path.join(dir, 'cert.mobileprovision'));
+              await download(`${base}/api/certificates/download/${id}/password.txt`, path.join(dir, 'password.txt'));
+
+              output('has_cert', 'true');
+            } catch (error) {
+              console.warn(error.message);
+              output('has_cert', 'false');
+            }
+          })();
+          NODE
+
+      - name: Install zsign
+        if: steps.fetch_cert.outputs.has_cert == 'true'
+        run: brew install zsign
+
+      - name: Sign IPA
+        if: steps.fetch_cert.outputs.has_cert == 'true'
+        run: |
+          P12_PASSWORD=$(tr -d '\r\n' < seal-signer/certs/password.txt)
+
+          zsign -k seal-signer/certs/cert.p12 \
+            -p "$P12_PASSWORD" \
+            -m seal-signer/certs/cert.mobileprovision \
+            -o Superlink-signed.ipa \
+            -z 9 \
+            Superlink-unsigned.ipa
+
+      - name: Upload signed IPA
+        if: steps.fetch_cert.outputs.has_cert == 'true' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Superlink-signed-IPA
+          path: iphone_project/Superlink-signed.ipa

@@ -1,0 +1,11 @@
+{
+  "id": "2048",
+  "name": "2048",
+  "version": "1.0.0",
+  "type": "game",
+  "category": "Головоломка",
+  "description": "Объединяй одинаковые плитки до 2048.",
+  "entry": "base.html",
+  "icon": "icon.ico",
+  "author": "SuPerLink × CocoStore"
+}

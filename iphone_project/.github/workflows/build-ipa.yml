@@ -1,0 +1,141 @@
+name: Build and Sign IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout app repo
+        uses: actions/checkout@v4
+
+      - name: Checkout seal-installer signing tools
+        uses: actions/checkout@v4
+        with:
+          repository: nextdroider/seal-installer
+          path: seal-signer
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install app deps
+        run: npm install --legacy-peer-deps
+
+      - name: Add iOS platform
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Add privacy usage strings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera is used for video calls and photos'" $PLIST
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Microphone is used for calls'" $PLIST
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Photo access is used to send images'" $PLIST
+
+      - name: Build (no code signing)
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr Superlink-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Superlink-unsigned-ipa
+          path: Superlink-unsigned.ipa
+
+      - name: Fetch certificate from sideloading.net API
+        id: fetch_cert
+        run: |
+          mkdir -p seal-signer/certs
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            function setOutput(key, val) {
+              if (process.env.GITHUB_OUTPUT) {
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${val}\n`);
+              }
+            }
+
+            async function downloadFile(url, destPath) {
+              const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+              if (!res.ok) throw new Error(`Failed to download ${url}: ${res.status}`);
+              const buf = Buffer.from(await res.arrayBuffer());
+              fs.writeFileSync(destPath, buf);
+            }
+
+            (async () => {
+              const baseUrl = "https://sideloading.net";
+              const res = await fetch(`${baseUrl}/api/certificates/list/signed`, {
+                headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+              });
+              if (!res.ok) {
+                console.log(`API request failed (${res.status}), skipping signing.`);
+                setOutput("has_cert", "false");
+                return;
+              }
+
+              const list = await res.json();
+              if (!Array.isArray(list) || list.length === 0) {
+                console.log("No signed certificates available right now, skipping signing.");
+                setOutput("has_cert", "false");
+                return;
+              }
+
+              const signedCert = list[0];
+              const certId = signedCert.id;
+              if (!certId) {
+                console.log("Certificate ID is missing, skipping signing.");
+                setOutput("has_cert", "false");
+                return;
+              }
+
+              console.log(`Selected cert: ${signedCert.name} (ID: ${certId})`);
+
+              const certsDir = path.join("seal-signer", "certs");
+              await downloadFile(`${baseUrl}/api/certificates/download/${certId}/cert.p12`, path.join(certsDir, "cert.p12"));
+              await downloadFile(`${baseUrl}/api/certificates/download/${certId}/cert.mobileprovision`, path.join(certsDir, "cert.mobileprovision"));
+              await downloadFile(`${baseUrl}/api/certificates/download/${certId}/password.txt`, path.join(certsDir, "password.txt"));
+
+              console.log("Downloaded cert.p12, cert.mobileprovision, and password.txt");
+              setOutput("has_cert", "true");
+            })().catch((err) => {
+              console.warn("Certificate fetch error, skipping signing:", err.message);
+              setOutput("has_cert", "false");
+            });
+          '
+
+      - name: Sign IPA
+        if: steps.fetch_cert.outputs.has_cert == 'true'
+        run: |
+          P12_PASSWORD=$(tr -d '\r\n' < seal-signer/certs/password.txt)
+          brew install zsign || true
+          zsign -k seal-signer/certs/cert.p12 \
+                -p "$P12_PASSWORD" \
+                -m seal-signer/certs/cert.mobileprovision \
+                -o Superlink-signed.ipa \
+                -z 9 \
+                Superlink-unsigned.ipa
+
+      - name: Upload signed IPA
+        if: steps.fetch_cert.outputs.has_cert == 'true' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Superlink-signed-ipa
+          path: Superlink-signed.ipa
