@@ -7,21 +7,25 @@ on:
     branches: [main]
     paths:
       - 'iphone_project/**'
+      - 'Superlink.html'
       - '.github/workflows/ios.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
 
     defaults:
       run:
         working-directory: iphone_project
 
     steps:
-      - name: Checkout app repo
+      - name: Checkout app repository
         uses: actions/checkout@v4
 
-      - name: Checkout seal-installer signing tools
+      - name: Checkout Seal-Installer
         uses: actions/checkout@v4
         with:
           repository: NEXTDROIDER/Seal-Installer
@@ -32,15 +36,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install app dependencies
+      - name: Install dependencies
         run: npm install --legacy-peer-deps
 
       - name: Prepare web assets
         run: |
-          if [ ! -d www ]; then
-            mkdir -p www
-            cp ../Superlink.html www/index.html
-          fi
+          mkdir -p www
+          cp ../Superlink.html www/index.html
 
       - name: Add iOS platform
         run: |
@@ -52,6 +54,7 @@ jobs:
       - name: Add privacy usage strings
         run: |
           PLIST=ios/App/App/Info.plist
+
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera is used for video calls and photos'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Microphone is used for calls'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Photo access is used to send images'" "$PLIST" || true
@@ -59,6 +62,7 @@ jobs:
       - name: Build without code signing
         run: |
           cd ios/App
+
           if [ -d App.xcworkspace ]; then
             TARGET="-workspace App.xcworkspace"
           else
@@ -79,16 +83,17 @@ jobs:
           cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
           zip -qr Superlink-unsigned.ipa Payload
 
-      - name: Upload unsigned IPA
+      - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: Superlink-unsigned-IPA
           path: iphone_project/Superlink-unsigned.ipa
+          if-no-files-found: error
 
       - name: Fetch certificate
         id: fetch_cert
         run: |
-          mkdir -p seal-signer/certs
+          mkdir -p ../seal-signer/certs
 
           node <<'NODE'
           const fs = require('fs');
@@ -102,7 +107,11 @@ jobs:
             const res = await fetch(url, {
               headers: { 'User-Agent': 'Mozilla/5.0' }
             });
-            if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+
+            if (!res.ok) {
+              throw new Error(`Download failed: ${res.status}`);
+            }
+
             fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
           }
 
@@ -120,13 +129,14 @@ jobs:
               }
 
               const list = await res.json();
+
               if (!Array.isArray(list) || !list.length || !list[0].id) {
                 output('has_cert', 'false');
                 return;
               }
 
               const id = list[0].id;
-              const dir = 'seal-signer/certs';
+              const dir = '../seal-signer/certs';
 
               await download(`${base}/api/certificates/download/${id}/cert.p12`, path.join(dir, 'cert.p12'));
               await download(`${base}/api/certificates/download/${id}/cert.mobileprovision`, path.join(dir, 'cert.mobileprovision'));
@@ -147,18 +157,45 @@ jobs:
       - name: Sign IPA
         if: steps.fetch_cert.outputs.has_cert == 'true'
         run: |
-          P12_PASSWORD=$(tr -d '\r\n' < seal-signer/certs/password.txt)
+          P12_PASSWORD=$(tr -d '\r\n' < ../seal-signer/certs/password.txt)
 
-          zsign -k seal-signer/certs/cert.p12 \
+          zsign -k ../seal-signer/certs/cert.p12 \
             -p "$P12_PASSWORD" \
-            -m seal-signer/certs/cert.mobileprovision \
+            -m ../seal-signer/certs/cert.mobileprovision \
             -o Superlink-signed.ipa \
             -z 9 \
             Superlink-unsigned.ipa
 
-      - name: Upload signed IPA
-        if: steps.fetch_cert.outputs.has_cert == 'true' && success()
+      - name: Publish unsigned iOS Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-${{ github.run_number }}
+          name: Superlink iOS Build ${{ github.run_number }}
+          body: |
+            Automatic iOS build of Superlink.
+
+            Commit: ${{ github.sha }}
+            Workflow: ${{ github.workflow }}
+
+            This release contains an unsigned IPA.
+          files: iphone_project/Superlink-unsigned.ipa
+          prerelease: true
+          fail_on_unmatched_files: true
+
+      - name: Upload signed IPA artifact
+        if: steps.fetch_cert.outputs.has_cert == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Superlink-signed-IPA
           path: iphone_project/Superlink-signed.ipa
+          if-no-files-found: error
+
+      - name: Add signed IPA to Release
+        if: steps.fetch_cert.outputs.has_cert == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-${{ github.run_number }}
+          files: iphone_project/Superlink-signed.ipa
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          
