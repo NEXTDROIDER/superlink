@@ -7,7 +7,11 @@ on:
     branches: [main]
     paths:
       - 'android_project/**'
+      - 'Superlink.html'
       - '.github/workflows/android.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -25,24 +29,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: android_project/package-lock.json
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
       - name: Prepare web assets
         run: |
-          if [ ! -d www ]; then
-            mkdir -p www
-            cp ../Superlink.html www/index.html
-          fi
+          mkdir -p www
+          cp ../Superlink.html www/index.html
 
       - name: Add Android platform
         run: |
@@ -57,9 +58,30 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Prepare APK
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/*.apk release/Superlink-Android.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Superlink-Android-APK
-          path: android_project/android/app/build/outputs/apk/debug/*.apk
+          path: android_project/release/Superlink-Android.apk
           if-no-files-found: error
+
+      - name: Publish Android Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: Superlink Android Build ${{ github.run_number }}
+          body: |
+            Automatic Android build of Superlink.
+
+            Commit: ${{ github.sha }}
+            Workflow: ${{ github.workflow }}
+
+          files: android_project/release/Superlink-Android.apk
+          prerelease: true
+          fail_on_unmatched_files: true
+          
