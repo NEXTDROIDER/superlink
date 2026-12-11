@@ -1904,89 +1904,134 @@ function shopSheet(startTab){
 async function gameSheet(){
   const target = peer;
   if(!target || target.group || !$("modal").hidden) return;
-  const sheet = el("div", "sheet"), body = el("div", "game-list");
-  const head = el("h3", "", "🎮 Мини-игры");
-  const sub = el("div", "hint", "Выбери игру и режим");
-  const status = el("div", "hint", "");
-  const back = el("button", "chipbtn", "← Все игры");
-  back.hidden = true;
-  const content = el("div");
-  const footer = actions("");
-  sheet.style.width = "min(520px,100%)";
-  body.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:58vh;overflow:auto";
-  content.style.minHeight = "0";
-  sheet.append(head, sub, status, body, content, footer);
+  const sheet = el("div","sheet"), body=el("div","game-list"), content=el("div");
+  const head=el("h3","","🎮 Мини-игры"), sub=el("div","hint","Играй один, против бота или с другом онлайн.");
+  const status=el("div","hint","");
+  const back=el("button","chipbtn","← Все игры"); back.hidden=true;
+  sheet.style.width="min(560px,100%)";
+  body.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:58vh;overflow:auto";
+  sheet.append(head,sub,status,body,content,actions(""));
   openModal(sheet);
-
+  let activeSocket=null, activeFrame=null, currentRoom=null, currentApp=null;
+  const SERVER_KEY="superlink_game_ws";
+  function serverUrl(){
+    let url=localStorage.getItem(SERVER_KEY)||"";
+    if(!url) url=prompt("Введи WebSocket-адрес игрового сервера (например wss://your-server.onrender.com/ws):","");
+    if(!url) throw new Error("Не указан адрес игрового сервера");
+    url=url.trim();
+    if(!/^wss?:\/\/[^/]+\/ws$/i.test(url)) throw new Error("Адрес должен заканчиваться на /ws");
+    localStorage.setItem(SERVER_KEY,url); return url;
+  }
+  function closeSocket(){
+    if(activeSocket){try{activeSocket.close()}catch(e){} activeSocket=null;}
+    if(activeFrame){activeFrame.src="about:blank";activeFrame=null;}
+  }
+  function showHome(){
+    closeSocket(); currentRoom=null; currentApp=null; content.replaceChildren(); body.hidden=false; back.hidden=true;
+    status.textContent="Выбери игру.";
+  }
+  back.onclick=showHome;
+  function launch(app,mode,code){
+    currentApp=app;
+    body.hidden=true; back.hidden=false;
+    const title=el("h3","",app.name);
+    const frame=el("iframe"); activeFrame=frame;
+    const url=new URL("apps/"+app.entry,location.href);
+    if(mode==="online" && app.id==="tictactoe"){
+      url.searchParams.set("sl_multiplayer","1");
+      url.searchParams.set("sl_server",serverUrl());
+      url.searchParams.set("sl_code",code||"");
+      url.searchParams.set("sl_create",code?"0":"1");
+    }
+    frame.src=url.href; frame.title=app.name; frame.allow="fullscreen; autoplay";
+    frame.style.cssText="display:block;width:100%;height:min(68vh,620px);border:1px solid var(--line);border-radius:16px;background:#0b1220";
+    const close=el("button","wide outline","Закрыть игру");
+    close.onclick=()=>{closeSocket();showHome();};
+    content.replaceChildren(title,frame,close);
+    if(mode==="online" && app.id==="tictactoe"){
+      const hint=el("div","hint",code?"Подключаемся к комнате "+code+"…":"Создаём комнату…");
+      content.insertBefore(hint,frame);
+    }
+  }
+  async function createOnline(app){
+    if(app.id!=="tictactoe"){status.textContent="Онлайн-режим пока подключён только для крестиков-ноликов.";return;}
+    let url; try{url=serverUrl()}catch(e){status.textContent=e.message;return;}
+    const ws=new WebSocket(url); activeSocket=ws;
+    status.textContent="Подключаемся к игровому серверу…";
+    ws.onopen=()=>ws.send(JSON.stringify({type:"auth",name:typeof profileName!=="undefined"?profileName:"Игрок"}));
+    ws.onmessage=async ev=>{
+      let m;try{m=JSON.parse(ev.data)}catch(e){return;}
+      if(m.type==="authenticated") ws.send(JSON.stringify({type:"create",game:app.id}));
+      if(m.type==="room_created"){
+        currentRoom=m.code; status.textContent="Комната "+m.code+" создана.";
+        try{
+          await api.send(target,"🎮 Приглашение в мини-игру «"+app.name+"»! Код комнаты: "+m.code+". Открой 🎮 → "+app.name+" → «Играть с другом» и введи этот код.");
+          toast("Приглашение с кодом "+m.code+" отправлено");
+          if(peer===target) await loadHistory();
+        }catch(e){status.textContent="Комната создана ("+m.code+"), но сообщение не отправлено: "+errText(e);}
+        launch(app,"online","");
+        ws.send(JSON.stringify({type:"join",code:m.code}));
+      }
+      if(m.type==="room_joined"||m.type==="player_joined"||m.type==="game_state"||m.type==="game_over"){
+        if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
+      }
+      if(m.type==="error") status.textContent=m.message||"Ошибка игрового сервера";
+    };
+    ws.onerror=()=>{status.textContent="Не удалось подключиться к игровому серверу.";};
+    ws.onclose=()=>{if(activeSocket===ws) status.textContent="Соединение с игровым сервером закрыто.";};
+    const wait=()=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("Сервер не ответил за 12 секунд")),12000);
+      const check=()=>{if(currentRoom){clearTimeout(timer);resolve()}else if(ws.readyState===WebSocket.CLOSED){clearTimeout(timer);reject(new Error("Не удалось создать комнату"))}else setTimeout(check,150)};
+      check();
+    });
+    try{await wait()}catch(e){status.textContent=e.message;}
+  }
+  function joinOnline(app){
+    if(app.id!=="tictactoe"){status.textContent="Онлайн-режим пока подключён только для крестиков-ноликов.";return;}
+    let code=prompt("Введи код комнаты, который прислал друг:"); if(!code)return;
+    let url;try{url=serverUrl()}catch(e){status.textContent=e.message;return;}
+    code=code.trim().toUpperCase();
+    const ws=new WebSocket(url);activeSocket=ws;
+    status.textContent="Подключаемся к комнате "+code+"…";
+    ws.onopen=()=>ws.send(JSON.stringify({type:"auth",name:typeof profileName!=="undefined"?profileName:"Игрок"}));
+    ws.onmessage=ev=>{
+      let m;try{m=JSON.parse(ev.data)}catch(e){return;}
+      if(m.type==="authenticated") ws.send(JSON.stringify({type:"join",code}));
+      if(m.type==="room_joined"||m.type==="player_joined"||m.type==="game_state"||m.type==="game_over"){
+        launch(app,"online",code);
+        if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
+        status.textContent="Подключено к комнате "+code;
+      }
+      if(m.type==="error") status.textContent=m.message||"Ошибка игрового сервера";
+    };
+    ws.onerror=()=>{status.textContent="Не удалось подключиться к серверу.";};
+  }
   function showModes(app){
-    body.hidden = true; back.hidden = false;
-    const title = el("h3", "", app.name);
-    const desc = el("div", "hint", app.description || "Мини-игра");
-    const modes = el("div", "actions");
-    modes.style.cssText = "display:grid;grid-template-columns:1fr;gap:8px";
-    const solo = el("button", "wide", "🎮 Играть одному");
-    solo.onclick = () => launch(app);
+    currentApp=app;body.hidden=true;back.hidden=false;
+    const title=el("h3","",app.name),desc=el("div","hint",app.description||"Мини-игра");
+    const modes=el("div","actions");modes.style.cssText="display:grid;grid-template-columns:1fr;gap:8px";
+    const solo=el("button","wide","🎮 Играть одному");solo.onclick=()=>launch(app,"solo","");
     modes.append(solo);
     if(["tictactoe","pong"].includes(app.id)){
-      const bot = el("button", "wide outline", "🤖 Против бота");
-      bot.onclick = () => launch(app);
-      modes.append(bot);
+      const bot=el("button","wide outline","🤖 Против бота");
+      bot.onclick=()=>launch(app,"bot","");modes.append(bot);
     }
-    const invite = el("button", "wide outline", "👥 Пригласить друга");
-    invite.onclick = async () => {
-      invite.disabled = true;
-      try {
-        await api.send(target, "🎮 Приглашаю тебя сыграть в «" + app.name + "»! Открой мини-игры 🎮 в этом чате и выбери эту игру.");
-        toast("Приглашение отправлено");
-        if(peer === target) await loadHistory();
-        history.back();
-      } catch(e){ status.textContent = "Не удалось отправить приглашение: " + errText(e); invite.disabled = false; }
-    };
-    modes.append(invite);
-    const note = el("div", "hint", "Приглашение отправляет сообщение в чат. Синхронный сетевой мультиплеер для игр пока не подключён.");
-    content.replaceChildren(back, title, desc, modes, note);
-    back.onclick = () => { content.replaceChildren(); body.hidden = false; back.hidden = true; };
+    const create=el("button","wide outline","👥 Создать комнату и пригласить друга");
+    create.onclick=()=>createOnline(app);modes.append(create);
+    const join=el("button","wide outline","🔑 Ввести код комнаты");
+    join.onclick=()=>joinOnline(app);modes.append(join);
+    content.replaceChildren(back,title,desc,modes);
   }
-
-  function launch(app){
-    const title = el("h3", "", app.name);
-    const frame = el("iframe");
-    frame.src = "apps/" + app.entry;
-    frame.title = app.name;
-    frame.allow = "fullscreen; autoplay";
-    frame.style.cssText = "display:block;width:100%;height:min(68vh,620px);border:1px solid var(--line);border-radius:16px;background:#0b1220";
-    const close = el("button", "wide outline", "Закрыть игру");
-    close.onclick = () => { frame.src = "about:blank"; history.back(); };
-    content.replaceChildren(back, title, frame, close);
-    body.hidden = true; back.hidden = false;
-    back.onclick = () => { frame.src = "about:blank"; content.replaceChildren(); body.hidden = false; back.hidden = true; };
-  }
-
-  try {
-    const res = await fetch("apps/WebApps.json", {cache:"no-store"});
-    if(!res.ok) throw new Error("HTTP " + res.status);
-    const catalog = await res.json();
-    const apps = Array.isArray(catalog.apps) ? catalog.apps : [];
-    const metadata = await Promise.all(apps.map(async item => {
-      try {
-        const r = await fetch("apps/" + item.path, {cache:"no-store"});
-        if(!r.ok) throw new Error("metadata");
-        return {...item, ...await r.json()};
-      } catch(e) {
-        return {...item, name:item.id, description:"Мини-игра"};
-      }
-    }));
-    metadata.forEach(app => {
-      const card = el("button", "game-card");
-      card.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;background:var(--chip);color:var(--text);border:1px solid var(--line);padding:13px;border-radius:16px;min-width:0";
-      card.append(el("b", "", app.name || app.id), el("span", "hint", app.category || "Игра"));
-      card.onclick = () => showModes(app);
-      body.append(card);
+  try{
+    const res=await fetch("apps/WebApps.json",{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);
+    const catalog=await res.json(),apps=Array.isArray(catalog.apps)?catalog.apps:[];
+    const metadata=await Promise.all(apps.map(async item=>{try{const r=await fetch("apps/"+item.path,{cache:"no-store"});if(!r.ok)throw new Error();return {...item,...await r.json()}}catch(e){return {...item,name:item.id,description:"Мини-игра"}}}));
+    metadata.forEach(app=>{
+      const card=el("button","game-card");card.style.cssText="display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;background:var(--chip);color:var(--text);border:1px solid var(--line);padding:13px;border-radius:16px;min-width:0";
+      card.append(el("b","",app.name||app.id),el("span","hint",app.category||"Игра"));card.onclick=()=>showModes(app);body.append(card);
     });
-    if(!metadata.length) status.textContent = "В каталоге пока нет игр.";
-  } catch(e) {
-    status.textContent = "Не удалось загрузить apps/WebApps.json: " + errText(e);
-  }
+    if(!metadata.length)status.textContent="В каталоге пока нет игр.";
+  }catch(e){status.textContent="Не удалось загрузить apps/WebApps.json: "+errText(e);}
 }
 
 async function giftSheet(){
