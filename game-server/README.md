@@ -1,46 +1,47 @@
 # Superlink WebSocket Game Server
 
-Node.js + WebSocket server for two-player Superlink mini-games.
+Node.js + WebSocket server for two-player Superlink mini-games. It does not use Supabase, a database, or account authentication.
 
-## Deploy
+## Deploy on Render
 
-Deploy this folder as a Render Blueprint or create a Node Web Service with:
+Create a Web Service from this repository:
 - Root directory: `game-server`
 - Build command: `npm install`
 - Start command: `npm start`
 
-Set environment variables:
-- `SUPABASE_URL`: the Supabase project URL
-- `SUPABASE_ANON_KEY`: the project's public anon/publishable key
+No secret environment variables are required. Render provides `PORT` automatically.
 
-The server validates each player's Supabase access token through `/auth/v1/user`. Never put a Supabase service-role key in the client.
-
-After deployment, copy the service URL and use `wss://YOUR-HOST` in the Superlink client.
+After deployment, the WebSocket endpoint is `wss://YOUR-HOST/ws`; health check: `https://YOUR-HOST/health`.
 
 ## Protocol
 
-The client opens a WebSocket and first sends:
+Connect to the WebSocket endpoint and identify as a guest:
 ```json
-{"type":"auth","token":"SUPABASE_ACCESS_TOKEN"}
+{"type":"auth","name":"Player"}
 ```
+The server replies with `authenticated` and a temporary guest ID generated for this connection. No password, Supabase token, or API key is used.
 
 Create a room:
 ```json
 {"type":"create","game":"tictactoe"}
 ```
-Server returns `room_created` with a six-character `code`.
+The server returns `room_created` with a six-character `code`. Send this code to your friend in the Superlink chat.
 
-Send that code to the friend in the existing Superlink chat. The friend connects and sends:
+Join a room:
 ```json
 {"type":"join","code":"ABC123"}
 ```
 
 Supported games:
-- `tictactoe`: send `{"type":"move","index":0}`; server enforces turns and validates moves.
-- `pong`: send `{"type":"paddle","direction":-1}` or `1`; send `0` to stop. The server simulates the ball and scores.
+- `tictactoe`: send `{"type":"move","index":0}`; server validates turns and moves.
+- `pong`: send `{"type":"paddle","direction":-1}`, `0`, or `1`; the server simulates the game.
 
-All game state is authoritative on the server. Rooms are temporary and stored in memory; a server restart clears active games. Run a single server instance unless shared storage/pub-sub is added.
+Other messages: `{"type":"leave"}` and `{"type":"ping"}`.
 
-## Events
+## Limitations
 
-Server events include `authenticated`, `room_created`, `room_joined`, `player_joined`, `game_state`, `game_over`, `player_left`, and `error`.
+- Guest IDs are temporary and are not tied to Superlink accounts.
+- Anyone who obtains a room code can attempt to join until the room is full or expires. Share codes privately.
+- Rooms are stored in memory and disappear when the server restarts.
+- Run one server instance; multiple instances need shared storage/pub-sub.
+- This server handles the multiplayer protocol. The Superlink HTML game client must connect to it and implement the guest handshake, room creation/joining, and game-state rendering.
