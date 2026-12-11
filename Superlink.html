@@ -1936,7 +1936,7 @@ async function gameSheet(){
     const title=el("h3","",app.name);
     const frame=el("iframe"); activeFrame=frame;
     const GAMES_BASE="https://nextdroider.github.io/Superlink-Minigames/";
-    const url=new URL("game.html",GAMES_BASE); url.searchParams.set("id",app.id);
+    const url=new URL("apps/"+app.entry,GAMES_BASE);
     if(mode==="online" && app.id==="tictactoe"){
       url.searchParams.set("sl_multiplayer","1");
       url.searchParams.set("sl_server",serverUrl());
