@@ -1953,6 +1953,12 @@ async function gameSheet(){
       content.insertBefore(hint,frame);
     }
   }
+  window.addEventListener("message",ev=>{
+    if(!activeFrame || ev.source!==activeFrame.contentWindow || !ev.data || ev.data.source!=="superlink-game-client") return;
+    const d=ev.data;
+    if(activeSocket && activeSocket.readyState===WebSocket.OPEN && d.type==="move" && Number.isInteger(d.index)) activeSocket.send(JSON.stringify({type:"move",index:d.index}));
+    if(activeSocket && activeSocket.readyState===WebSocket.OPEN && d.type==="leave") activeSocket.send(JSON.stringify({type:"leave"}));
+  });
   async function createOnline(app){
     if(app.id!=="tictactoe"){status.textContent="Онлайн-режим пока подключён только для крестиков-ноликов.";return;}
     let url; try{url=serverUrl()}catch(e){status.textContent=e.message;return;}
@@ -1970,7 +1976,7 @@ async function gameSheet(){
           if(peer===target) await loadHistory();
         }catch(e){status.textContent="Комната создана ("+m.code+"), но сообщение не отправлено: "+errText(e);}
         launch(app,"online","");
-        ws.send(JSON.stringify({type:"join",code:m.code}));
+        if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
       }
       if(m.type==="room_joined"||m.type==="player_joined"||m.type==="game_state"||m.type==="game_over"){
         if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
