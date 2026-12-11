@@ -1914,12 +1914,11 @@ async function gameSheet(){
   openModal(sheet);
   let activeSocket=null, activeFrame=null, currentRoom=null, currentApp=null, lastGameMessage=null;
   const SERVER_KEY="superlink_game_ws";
+  const DEFAULT_GAME_SERVER="wss://superlink-s8e5.onrender.com/ws";
   function serverUrl(){
-    let url=localStorage.getItem(SERVER_KEY)||"";
-    if(!url) url=prompt("Введи WebSocket-адрес игрового сервера (например wss://your-server.onrender.com/ws):","");
-    if(!url) throw new Error("Не указан адрес игрового сервера");
+    let url=localStorage.getItem(SERVER_KEY)||DEFAULT_GAME_SERVER;
     url=url.trim();
-    if(!/^wss?:\/\/[^/]+\/ws$/i.test(url)) throw new Error("Адрес должен заканчиваться на /ws");
+    if(!/^wss?:\/\/[^/]+\/ws$/i.test(url)) throw new Error("Неверный WebSocket-адрес игрового сервера");
     localStorage.setItem(SERVER_KEY,url); return url;
   }
   function closeSocket(){
