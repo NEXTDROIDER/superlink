@@ -8,7 +8,50 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}a{
 <header><a href="../../../../index.html">← MiniGames</a><span>Настольная</span></header><h1>Крестики-нолики</h1><p>Сыграй против простого соперника.</p><div id="ui"></div><div id="board" class="board"></div><button id="start">Начать / заново</button><div id="msg"></div>
 <footer>MiniGames · CocoStore × SuPerLink</footer></main>
 <script>
-const $=id=>document.getElementById(id),ui=$('ui'),msg=t=>$('msg').textContent=t;
-const board=$('board'),ctx=$('ctx'),area=$('area'),start=$('start'),target=$('target'),inp=$('inp'),prompt=$('prompt');
-let a=Array(9).fill(''),turn='X';function draw(){board.innerHTML=a.map((v,i)=>`<button class="cell">${v}</button>`).join('');board.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>play(i));ui.textContent='Ход: '+turn}function winner(){for(let l of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(a[l[0]]&&a[l[0]]===a[l[1]]&&a[l[1]]===a[l[2]])return a[l[0]]}function play(i){if(a[i]||winner())return;a[i]=turn;if(!winner()&&a.some(v=>!v)){turn='O';let free=a.map((v,i)=>v?null:i).filter(v=>v!==null);a[free[Math.random()*free.length|0]]='O';turn='X'}let w=winner();draw();if(w)msg(w+' победили!');else if(a.every(Boolean))msg('Ничья!')}start.onclick=()=>{a=Array(9).fill('');turn='X';msg('');draw()};start.click();
+const $=id=>document.getElementById(id),ui=$('ui'),msg=t=>$('msg').textContent,board=$('board'),start=$('start');
+let a=Array(9).fill(''),turn='X',online=new URLSearchParams(location.search).get('sl_multiplayer')==='1',mySlot=0,ready=false,finished=false;
+function draw(){
+ board.innerHTML=a.map((v,i)=>'<button class="cell" data-i="'+i+'" '+(v||finished||!ready?'disabled':'')+'>'+v+'</button>').join('');
+ board.querySelectorAll('button').forEach(b=>b.onclick=()=>play(Number(b.dataset.i)));
+ ui.textContent=online?(ready?'Вы: '+(mySlot===0?'X':'O')+' · Ход: '+turn:'Ожидание второго игрока…'):'Ход: '+turn;
+}
+function winner(){
+ for(const l of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])
+  if(a[l[0]]&&a[l[0]]===a[l[1]]&&a[l[1]]===a[l[2]])return a[l[0]];
+}
+function applyState(payload){
+ const state=payload.state||payload;
+ if(!state.board)return;
+ a=state.board.map(v=>v||'');turn=state.turn===0?'X':'O';ready=!!(payload.players?.[0]?.connected&&payload.players?.[1]?.connected);finished=state.winner!==null||!!state.draw;
+ draw();
+ if(state.winner!==null)msg('Победил игрок '+(state.winner===0?'X':'O')+'!');
+ else if(state.draw)msg('Ничья!');
+ else if(!ready)msg('Ожидаем второго игрока…');
+ else msg(state.turn===mySlot?'Ваш ход':'Ход соперника');
+}
+function play(i){
+ if(online){
+  if(!ready||finished||a[i]||((mySlot===0?'X':'O')!==turn))return;
+  parent.postMessage({source:'superlink-game-client',type:'move',index:i},'*');
+  return;
+ }
+ if(a[i]||winner())return;
+ a[i]=turn;if(!winner()&&a.some(v=>!v)){turn='O';const free=a.map((v,i)=>v?null:i).filter(v=>v!==null);a[free[Math.random()*free.length|0]]='O';turn='X'}
+ const w=winner();draw();if(w)msg(w+' победили!');else if(a.every(Boolean))msg('Ничья!');
+}
+start.textContent=online?'Ожидание соперника':'Начать / заново';
+if(online){
+ start.disabled=true;
+ window.addEventListener('message',ev=>{
+  if(ev.source!==parent||!ev.data||ev.data.source!=='superlink-game')return;
+  const m=ev.data.payload||{};
+  if(m.type==='room_created'||m.type==='room_joined'){mySlot=m.slot??mySlot;applyState(m);}
+  if(m.type==='player_joined'||m.type==='game_state'||m.type==='game_over')applyState(m);
+ });
+ msg('Подключение к комнате…');draw();
+}else{
+ start.onclick=()=>{a=Array(9).fill('');turn='X';finished=false;msg('');draw()};
+ start.click();
+}
+window.addEventListener('beforeunload',()=>{if(online)parent.postMessage({source:'superlink-game-client',type:'leave'},'*')});
 </script></body></html>
