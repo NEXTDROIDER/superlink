@@ -1936,7 +1936,9 @@ async function gameSheet(){
     const title=el("h3","",app.name);
     const frame=el("iframe"); activeFrame=frame;
     const GAMES_BASE="https://nextdroider.github.io/Superlink-Minigames/";
-    const url=new URL("apps/"+app.entry,GAMES_BASE);
+    const catalogEntry=app._catalogEntry||app.entry;
+    if(!catalogEntry) throw new Error("У игры отсутствует entry в каталоге");
+    const url=new URL("apps/"+catalogEntry.replace(/^\/+/, ""),GAMES_BASE);
     if(mode==="online" && app.id==="tictactoe"){
       url.searchParams.set("sl_multiplayer","1");
       url.searchParams.set("sl_server",serverUrl());
@@ -2036,7 +2038,7 @@ async function gameSheet(){
     const GAMES_BASE="https://nextdroider.github.io/Superlink-Minigames/";
     const res=await fetch(new URL("apps/WebApps.json",GAMES_BASE),{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);
     const catalog=await res.json(),apps=Array.isArray(catalog.apps)?catalog.apps:[];
-    const metadata=await Promise.all(apps.map(async item=>{try{const r=await fetch(new URL("apps/"+item.path,GAMES_BASE),{cache:"no-store"});if(!r.ok)throw new Error();return {...await r.json(),...item}}catch(e){return {...item,name:item.id,description:"Мини-игра"}}}));
+    const metadata=await Promise.all(apps.map(async item=>{try{const r=await fetch(new URL("apps/"+item.path,GAMES_BASE),{cache:"no-store"});if(!r.ok)throw new Error();return {...await r.json(),...item,_catalogEntry:item.entry}}catch(e){return {...item,_catalogEntry:item.entry,name:item.id,description:"Мини-игра"}}}));
     metadata.forEach(app=>{
       const card=el("button","game-card");card.style.cssText="display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;background:var(--chip);color:var(--text);border:1px solid var(--line);padding:13px;border-radius:16px;min-width:0";
       card.append(el("b","",app.name||app.id),el("span","hint",app.category||"Игра"));card.onclick=()=>showModes(app);body.append(card);
