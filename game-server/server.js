@@ -5,8 +5,6 @@ const crypto = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 
 const PORT = Number(process.env.PORT || 10000);
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
 const MAX_ROOMS = 500;
 const ROOM_TTL_MS = 20 * 60 * 1000;
 const MAX_MESSAGE_BYTES = 8 * 1024;
@@ -53,24 +51,12 @@ function roomCode() {
   return code;
 }
 
-async function verifyToken(token) {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error("На сервере не настроены SUPABASE_URL и SUPABASE_ANON_KEY");
-  }
-  if (typeof token !== "string" || token.length < 20 || token.length > 8192) {
-    throw new Error("Некорректный токен авторизации");
-  }
-  const response = await fetch(SUPABASE_URL + "/auth/v1/user", {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: "Bearer " + token
-    },
-    signal: AbortSignal.timeout(8000)
-  });
-  if (!response.ok) throw new Error("Токен Supabase недействителен или истёк");
-  const user = await response.json();
-  if (!user || typeof user.id !== "string") throw new Error("Не удалось определить пользователя");
-  return { id: user.id, name: String(user.user_metadata?.username || user.user_metadata?.name || user.email || "Игрок").slice(0, 40) };
+function createGuest(name) {
+  const cleanName = typeof name === "string" ? name.replace(/[<>\\\\u0000-\\\\u001f]/g, "").trim().slice(0, 24) : "";
+  return {
+    id: crypto.randomUUID(),
+    name: cleanName || "Игрок"
+  };
 }
 
 function freshTtt() {
@@ -210,11 +196,11 @@ function leaveRoom(ws) {
 function handle(ws, msg) {
   if (!ws.user) {
     if (msg.type !== "auth") return fail(ws, "AUTH_REQUIRED", "Сначала нужна авторизация");
-    verifyToken(msg.token).then(user => {
-      if (ws.readyState !== WebSocket.OPEN) return;
-      ws.user = user;
-      send(ws, "authenticated", { user: { id: user.id, name: user.name } });
-    }).catch(error => fail(ws, "AUTH_FAILED", error.message));
+    ws.user = createGuest(msg.name);
+    send(ws, "authenticated", {
+      user: { id: ws.user.id, name: ws.user.name },
+      guest: true
+    });
     return;
   }
   switch (msg.type) {
