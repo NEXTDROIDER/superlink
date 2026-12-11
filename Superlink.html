@@ -572,6 +572,7 @@ nav button.on i{transform:translateY(-1px)}
       <textarea id="text" placeholder="Сообщение" maxlength="4000" rows="1"></textarea>
       <span id="charCount" class="char-count" aria-live="polite" hidden></span>
       <button class="icon" id="btnGift" aria-label="Подарок" data-ic="gift"></button>
+      <button class="icon" id="btnGames" aria-label="Мини-игры" title="Мини-игры">🎮</button>
       <button class="icon" id="btnClip" aria-label="Отправить фото" data-ic="clip"></button>
     </div>
     <button id="btnSend" aria-label="Записать голосовое"></button>
@@ -1900,6 +1901,94 @@ function shopSheet(startTab){
   paint();
   loadShop().then(() => { paint(); return loadWallet(false); }).then(paint);
 }
+async function gameSheet(){
+  const target = peer;
+  if(!target || target.group || !$("modal").hidden) return;
+  const sheet = el("div", "sheet"), body = el("div", "game-list");
+  const head = el("h3", "", "🎮 Мини-игры");
+  const sub = el("div", "hint", "Выбери игру и режим");
+  const status = el("div", "hint", "");
+  const back = el("button", "chipbtn", "← Все игры");
+  back.hidden = true;
+  const content = el("div");
+  const footer = actions("");
+  sheet.style.width = "min(520px,100%)";
+  body.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:58vh;overflow:auto";
+  content.style.minHeight = "0";
+  sheet.append(head, sub, status, body, content, footer);
+  openModal(sheet);
+
+  function showModes(app){
+    body.hidden = true; back.hidden = false;
+    const title = el("h3", "", app.name);
+    const desc = el("div", "hint", app.description || "Мини-игра");
+    const modes = el("div", "actions");
+    modes.style.cssText = "display:grid;grid-template-columns:1fr;gap:8px";
+    const solo = el("button", "wide", "🎮 Играть одному");
+    solo.onclick = () => launch(app);
+    modes.append(solo);
+    if(["tictactoe","pong"].includes(app.id)){
+      const bot = el("button", "wide outline", "🤖 Против бота");
+      bot.onclick = () => launch(app);
+      modes.append(bot);
+    }
+    const invite = el("button", "wide outline", "👥 Пригласить друга");
+    invite.onclick = async () => {
+      invite.disabled = true;
+      try {
+        await api.send(target, "🎮 Приглашаю тебя сыграть в «" + app.name + "»! Открой мини-игры 🎮 в этом чате и выбери эту игру.");
+        toast("Приглашение отправлено");
+        if(peer === target) await loadHistory();
+        history.back();
+      } catch(e){ status.textContent = "Не удалось отправить приглашение: " + errText(e); invite.disabled = false; }
+    };
+    modes.append(invite);
+    const note = el("div", "hint", "Приглашение отправляет сообщение в чат. Синхронный сетевой мультиплеер для игр пока не подключён.");
+    content.replaceChildren(back, title, desc, modes, note);
+    back.onclick = () => { content.replaceChildren(); body.hidden = false; back.hidden = true; };
+  }
+
+  function launch(app){
+    const title = el("h3", "", app.name);
+    const frame = el("iframe");
+    frame.src = "apps/" + app.entry;
+    frame.title = app.name;
+    frame.allow = "fullscreen; autoplay";
+    frame.style.cssText = "display:block;width:100%;height:min(68vh,620px);border:1px solid var(--line);border-radius:16px;background:#0b1220";
+    const close = el("button", "wide outline", "Закрыть игру");
+    close.onclick = () => { frame.src = "about:blank"; history.back(); };
+    content.replaceChildren(back, title, frame, close);
+    body.hidden = true; back.hidden = false;
+    back.onclick = () => { frame.src = "about:blank"; content.replaceChildren(); body.hidden = false; back.hidden = true; };
+  }
+
+  try {
+    const res = await fetch("apps/WebApps.json", {cache:"no-store"});
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const catalog = await res.json();
+    const apps = Array.isArray(catalog.apps) ? catalog.apps : [];
+    const metadata = await Promise.all(apps.map(async item => {
+      try {
+        const r = await fetch("apps/" + item.path, {cache:"no-store"});
+        if(!r.ok) throw new Error("metadata");
+        return {...item, ...await r.json()};
+      } catch(e) {
+        return {...item, name:item.id, description:"Мини-игра"};
+      }
+    }));
+    metadata.forEach(app => {
+      const card = el("button", "game-card");
+      card.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;background:var(--chip);color:var(--text);border:1px solid var(--line);padding:13px;border-radius:16px;min-width:0";
+      card.append(el("b", "", app.name || app.id), el("span", "hint", app.category || "Игра"));
+      card.onclick = () => showModes(app);
+      body.append(card);
+    });
+    if(!metadata.length) status.textContent = "В каталоге пока нет игр.";
+  } catch(e) {
+    status.textContent = "Не удалось загрузить apps/WebApps.json: " + errText(e);
+  }
+}
+
 async function giftSheet(){
   const target = peer;
   if(!target || target.group || !$("modal").hidden) return;
@@ -3030,6 +3119,7 @@ function composerFor(chat){   // в чужом канале писать нел�
   if(locked) cancelVoice();
   document.querySelector("#chat .composer").hidden = locked || !!rec;
   $("btnGift").hidden = !!chat.group;
+  $("btnGames").hidden = !!chat.group;
   $("readonly").hidden = !locked;
   $("readonlyText").textContent = iBlocked ? "Вы заблокировали этого пользователя" : "Это канал: писать в нём может только автор";
   $("btnUnblockBar").hidden = !iBlocked;
@@ -3641,6 +3731,7 @@ $("btnEmoji").onclick = () => {
 };
 $("btnClip").onclick = () => $("photoFile").click();
 $("btnGift").onclick = giftSheet;
+$("btnGames").onclick = gameSheet;
 $("photoFile").onchange = pickPhoto;
 $("stickerFile").onchange = makeSticker;
 $("spsFile").onchange = e=>{const f=e.target.files[0];e.target.value="";if(f)importSPS(f);};
