@@ -1912,7 +1912,7 @@ async function gameSheet(){
   body.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:58vh;overflow:auto";
   sheet.append(head,sub,status,body,content,actions(""));
   openModal(sheet);
-  let activeSocket=null, activeFrame=null, currentRoom=null, currentApp=null;
+  let activeSocket=null, activeFrame=null, currentRoom=null, currentApp=null, lastGameMessage=null;
   const SERVER_KEY="superlink_game_ws";
   function serverUrl(){
     let url=localStorage.getItem(SERVER_KEY)||"";
@@ -1943,7 +1943,7 @@ async function gameSheet(){
       url.searchParams.set("sl_code",code||"");
       url.searchParams.set("sl_create",code?"0":"1");
     }
-    frame.src=url.href; frame.title=app.name; frame.allow="fullscreen; autoplay";
+    frame.src=url.href; frame.title=app.name; frame.allow="fullscreen; autoplay"; frame.onload=()=>{if(lastGameMessage && frame.contentWindow) frame.contentWindow.postMessage({source:"superlink-game",payload:lastGameMessage},"*");};
     frame.style.cssText="display:block;width:100%;height:min(68vh,620px);border:1px solid var(--line);border-radius:16px;background:#0b1220";
     const close=el("button","wide outline","Закрыть игру");
     close.onclick=()=>{closeSocket();showHome();};
@@ -2003,10 +2003,14 @@ async function gameSheet(){
     ws.onmessage=ev=>{
       let m;try{m=JSON.parse(ev.data)}catch(e){return;}
       if(m.type==="authenticated") ws.send(JSON.stringify({type:"join",code}));
-      if(m.type==="room_joined"||m.type==="player_joined"||m.type==="game_state"||m.type==="game_over"){
+      if(m.type==="room_joined"){
+        lastGameMessage=m;
         launch(app,"online",code);
-        if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
         status.textContent="Подключено к комнате "+code;
+      }
+      if(m.type==="player_joined"||m.type==="game_state"||m.type==="game_over"){
+        lastGameMessage=m;
+        if(activeFrame?.contentWindow) activeFrame.contentWindow.postMessage({source:"superlink-game",payload:m},"*");
       }
       if(m.type==="error") status.textContent=m.message||"Ошибка игрового сервера";
     };
