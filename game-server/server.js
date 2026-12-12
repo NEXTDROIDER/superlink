@@ -148,7 +148,7 @@ function boardMove(ws, move) {
   if (!room || !["chess", "checkers"].includes(room.game)) return fail(ws, "NO_GAME", "Сейчас не идёт настольная игра");
   if (!room.players[0] || !room.players[1]) return fail(ws, "WAITING", "Ожидаем второго игрока");
   if (room.state.turn !== ws.slot) return fail(ws, "NOT_YOUR_TURN", "Сейчас ход другого игрока");
-  if (typeof move !== "string" || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move) || room.state.moves.length >= 300) return fail(ws, "BAD_MOVE", "Некорректный ход");
+  if (typeof move !== "string" || !/^(?:[a-h][1-8]){2,13}[qrbn]?$/.test(move) || room.state.moves.length >= 300) return fail(ws, "BAD_MOVE", "Некорректный ход");
   room.state.moves.push(move);
   room.state.turn = 1 - room.state.turn;
   room.updatedAt = Date.now();
