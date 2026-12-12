@@ -82,8 +82,8 @@ function publicState(room) {
   };
 }
 
-function broadcast(room, type = "game_state") {
-  const payload = { type, ...publicState(room) };
+function broadcast(room, type = "game_state", extra = {}) {
+  const payload = { type, ...publicState(room), ...extra };
   for (const player of room.players) if (player?.ws) send(player.ws, type, payload);
 }
 
@@ -94,14 +94,14 @@ function attachToRoom(ws, room, slot) {
 }
 
 function createRoom(ws, game) {
-  if (!["tictactoe", "pong"].includes(game)) return fail(ws, "BAD_GAME", "Эта игра пока не поддерживается сервером");
+  if (!["tictactoe", "pong", "chess", "checkers"].includes(game)) return fail(ws, "BAD_GAME", "Эта игра пока не поддерживается сервером");
   if (rooms.size >= MAX_ROOMS) return fail(ws, "BUSY", "Сервер сейчас занят");
   if (ws.room) return fail(ws, "IN_ROOM", "Вы уже находитесь в комнате");
   const code = roomCode();
   const room = {
     code, game, createdAt: Date.now(), updatedAt: Date.now(),
     players: [null, null],
-    state: game === "tictactoe" ? freshTtt() : freshPong()
+    state: game === "tictactoe" ? freshTtt() : game === "pong" ? freshPong() : { turn: 0, moves: [] }
   };
   rooms.set(code, room);
   attachToRoom(ws, room, 0);
@@ -141,6 +141,18 @@ function playTtt(ws, index) {
   else state.turn = 1 - state.turn;
   room.updatedAt = Date.now();
   broadcast(room, won || state.draw ? "game_over" : "game_state");
+}
+
+function boardMove(ws, move) {
+  const room = ws.room;
+  if (!room || !["chess", "checkers"].includes(room.game)) return fail(ws, "NO_GAME", "Сейчас не идёт настольная игра");
+  if (!room.players[0] || !room.players[1]) return fail(ws, "WAITING", "Ожидаем второго игрока");
+  if (room.state.turn !== ws.slot) return fail(ws, "NOT_YOUR_TURN", "Сейчас ход другого игрока");
+  if (typeof move !== "string" || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move) || room.state.moves.length >= 300) return fail(ws, "BAD_MOVE", "Некорректный ход");
+  room.state.moves.push(move);
+  room.state.turn = 1 - room.state.turn;
+  room.updatedAt = Date.now();
+  broadcast(room, "board_move", { move, by: ws.slot });
 }
 
 function pongInput(ws, direction) {
@@ -207,6 +219,7 @@ function handle(ws, msg) {
     case "create": return createRoom(ws, msg.game);
     case "join": return joinRoom(ws, msg.code);
     case "move": return playTtt(ws, msg.index);
+    case "board_move": return boardMove(ws, msg.move);
     case "paddle": return pongInput(ws, msg.direction);
     case "leave": leaveRoom(ws); return send(ws, "left");
     case "ping": return send(ws, "pong", { at: Date.now() });
