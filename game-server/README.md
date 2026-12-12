@@ -35,6 +35,8 @@ Join a room:
 Supported games:
 - `tictactoe`: send `{"type":"move","index":0}`; server validates turns and moves.
 - `pong`: send `{"type":"paddle","direction":-1}`, `0`, or `1`; the server simulates the game.
+- `chess`: send `{"type":"board_move","move":"e2e4"}`; the server checks room membership, turn order, and move notation, then broadcasts the move.
+- `checkers`: send `{"type":"board_move","move":"a3c5e7"}`; multi-jump paths are relayed as consecutive algebraic squares.
 
 Other messages: `{"type":"leave"}` and `{"type":"ping"}`.
 
